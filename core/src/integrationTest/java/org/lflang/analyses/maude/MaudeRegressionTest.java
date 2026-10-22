@@ -2,6 +2,7 @@ package org.lflang.analyses.maude;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
@@ -76,6 +77,14 @@ class MaudeRegressionTest {
   }
 
   @Test
+  void twoTimelineModelMatchesGoldenFile() throws IOException {
+    Path source = Path.of("test/Maude/generation-only/src/TwoTimelines.lf");
+    Path golden = Path.of("test/Maude/generation-only/expected/TwoTimelines.maude");
+    assertEquals(
+        normalize(Files.readString(golden)), normalize(Files.readString(generateModel(source))));
+  }
+
+  @Test
   void maudeExecutionIsSkippedWhenVerifyPropertyIsFalse() throws IOException {
     Path source = SOURCE_DIR.resolve("MainReactorComponents.lf");
 
@@ -84,6 +93,175 @@ class MaudeRegressionTest {
     assertFalse(
         result.context().getErrorReporter().getErrorsOccurred(),
         "Generating a Maude model without verification should not require Maude");
+  }
+
+  @Test
+  void generatesRewriteLimitedAndTimeBoundedSimulationsTogether() throws IOException {
+    Path source = Files.createDirectories(tempDir.resolve("src")).resolve("SimulationLimits.lf");
+    Files.writeString(
+        source,
+        """
+        target C
+        @maude(analysis = "simulation", rewrites = 10)
+        @maude(analysis = "simulation", timeBound = 2 nsec, rewrites = 3)
+        main reactor SimulationLimits {
+          state count: int = 0
+          reaction(startup) {= self->count = 1; =}
+        }
+        """);
+    String generated = Files.readString(generateModel(source));
+    assertTrue(generated.contains("including SIMULATION-DYNAMICS ."));
+    assertTrue(generated.contains("including TIMED-SIMULATION-DYNAMICS ."));
+    assertTrue(generated.contains("rew [10] in SIMULATION-STEPS-SIMULATIONLIMITS : initSystem ."));
+    assertTrue(
+        generated.contains("rew [3] in SIMULATION-SIMULATIONLIMITS : initSystem timeBound 2 ."));
+    assertFalse(generated.contains("timeBound INF"));
+  }
+
+  @Test
+  void emitsSharedModelTimingConfiguration() throws IOException {
+    Path source = Files.createDirectories(tempDir.resolve("src")).resolve("ModelTiming.lf");
+    String[] settings = {
+      "@maude(analysis = \"simulation\", rewrites = 1)",
+      "@maude(analysis = \"simulation\", rewrites = 1, numberProcessors = 4)",
+      """
+      @maude(analysis = "simulation", rewrites = 1, minExtime = 2 usec, maxExtime = 3 usec)
+      @maude(analysis = "simulation", timeBound = 10 usec, numberProcessors = 2)
+      @maude(analysis = "simulation", rewrites = 1, minExtime = 2000 nsec, maxExtime = 3000 nsec)
+      """
+    };
+    long[] minimums = {0, 0, 2000};
+    long[] maximums = {0, 0, 3000};
+    int[] processors = {1, 4, 2};
+    for (int i = 0; i < settings.length; i++) {
+      Files.writeString(
+          source,
+          """
+          target C
+          %s
+          main reactor ModelTiming {
+            state count: int = 0
+            reaction(startup) {= self->count = 1; =}
+          }
+          """
+              .formatted(settings[i]));
+      String generated = Files.readString(generateModel(source));
+      String minimumEquation = "eq minExtime = " + minimums[i] + " .";
+      String maximumEquation = "eq maxExtime = " + maximums[i] + " .";
+      assertEquals(
+          1, generated.lines().filter(line -> line.trim().equals(minimumEquation)).count());
+      assertEquals(
+          1, generated.lines().filter(line -> line.trim().equals(maximumEquation)).count());
+      assertEquals(
+          1, generated.lines().filter(line -> line.trim().equals("[physicalTime: 0]")).count());
+      assertTrue(generated.contains("[numberProcessors: " + processors[i] + "]"));
+      assertFalse(generated.contains("[logicalTime:"));
+      assertFalse(generated.contains("exTime "));
+    }
+  }
+
+  @Test
+  void emitsReactionExecutionOverridesWithoutReplacingInheritance() throws IOException {
+    Path source = Files.createDirectories(tempDir.resolve("src")).resolve("ExecutionOverrides.lf");
+    Files.writeString(
+        source,
+        """
+        target C
+        reactor Worker {
+          state inherited: int = 0
+          state instantaneous: int = 0
+          state timed: int = 0
+          reaction(startup) {= self->inherited = 1; =}
+          @maudeExecTime(minExtime = 0, maxExtime = 0 nsec)
+          reaction(startup) {= self->instantaneous = 1; =}
+          @maudeExecTime(minExtime = 500 nsec, maxExtime = 1 usec)
+          reaction(startup) {= self->timed = 1; =}
+        }
+        @maude(analysis = "simulation", rewrites = 1,
+               minExtime = 2 usec, maxExtime = 3 usec)
+        main reactor ExecutionOverrides {
+          left = new Worker()
+          right = new Worker()
+        }
+        """);
+    String generated = Files.readString(generateModel(source));
+    assertTrue(generated.contains("eq minExtime = 2000 ."));
+    assertTrue(generated.contains("eq maxExtime = 3000 ."));
+    String compact = generated.replaceAll("\\s+", " ");
+    for (String instance : List.of("left", "right")) {
+      String prefix = "ExecutionOverrides." + instance + ".m-sv.";
+      assertTrue(compact.contains("(" + prefix + "inherited := [1]) })"));
+      assertTrue(compact.contains("(" + prefix + "instantaneous := [1]) } exTime 0 0)"));
+      assertTrue(compact.contains("(" + prefix + "timed := [1]) } exTime 500 1000)"));
+    }
+    assertEquals(4, generated.lines().filter(line -> line.contains("exTime ")).count());
+  }
+
+  @Test
+  void emitsInstanceResolvedDeadlinesAndScopedHandlers() throws IOException {
+    Path source = Files.createDirectories(tempDir.resolve("src")).resolve("Deadlines.lf");
+    Files.writeString(
+        source,
+        """
+        target C
+        reactor Worker(delay: time = 1 nsec) {
+          state result: int = 0
+          output out: int
+          @maudeExecTime(minExtime = 0, maxExtime = 2 nsec)
+          reaction(startup) -> out {=
+            self->result = 1;
+            lf_set(out, self->result);
+          =} deadline(delay) {=
+            self->result = 2;
+            lf_set(out, self->result);
+          =}
+          reaction(startup) {= self->result = 3; =}
+        }
+        @maude(analysis = "simulation", timeBound = 10 nsec)
+        main reactor Deadlines {
+          left = new Worker(delay = 2 nsec)
+          right = new Worker(delay = 3 usec)
+          reaction(startup) {==} deadline(1 week) {==}
+        }
+        """);
+    String generated = Files.readString(generateModel(source));
+    assertEquals(3, generated.lines().filter(line -> line.contains("} deadline ")).count());
+    assertTrue(generated.replaceAll("\\s+", " ").contains("} deadline 604800000000000 { skip })"));
+    for (String instance : List.of("left", "right")) {
+      String delay = instance.equals("left") ? "2" : "3000";
+      int start = generated.indexOf("} deadline " + delay + " {");
+      assertTrue(start >= 0);
+      int end = generated.indexOf("} exTime 0 2)", start);
+      assertTrue(end > start);
+      String handler = generated.substring(start, end);
+      assertTrue(handler.contains("Deadlines." + instance + ".m-sv.result"));
+      assertTrue(handler.contains("Deadlines." + instance + ".m-out.out"));
+      assertTrue(handler.contains("[2]"));
+    }
+    assertFalse(generated.contains("deadline INF"));
+  }
+
+  @Test
+  void rejectsZeroAndOverflowingDeclaredDeadlines() throws IOException {
+    Path source = Files.createDirectories(tempDir.resolve("src")).resolve("InvalidDeadline.lf");
+    for (String delay : List.of("0", "2147483647 weeks")) {
+      Files.writeString(
+          source,
+          """
+          target C
+          reactor Worker(delay: time = 1 nsec) {
+            reaction(startup) {==} deadline(delay) {==}
+          }
+          @maude(analysis = "simulation", rewrites = 1)
+          main reactor InvalidDeadline {
+            worker = new Worker(delay = %s)
+          }
+          """
+              .formatted(delay));
+      var error = assertThrows(IllegalArgumentException.class, () -> generateModel(source));
+      assertTrue(
+          error.getMessage().contains(delay.equals("0") ? "deadline(0)" : "overflows nanoseconds"));
+    }
   }
 
   @Test

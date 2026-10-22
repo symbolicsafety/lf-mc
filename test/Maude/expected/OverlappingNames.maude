@@ -51,6 +51,8 @@ omod TEST-OVERLAPPINGNAMES is
     ops env queue rxns : -> Oid [ctor] .
 
     op initSystem : -> GlobalSystem .
+    eq minExtime = 0 .
+    eq maxExtime = 0 .
     eq initSystem =
         { < env : Environment |
             physicalActions : none
@@ -58,7 +60,9 @@ omod TEST-OVERLAPPINGNAMES is
             addReactionIndices(init)
             < queue : EventQueue | queue :
             addStartup(startup, init, empty) >
-            < rxns : Invoked | reactions : none >} .
+            < rxns : Invoked | reactions : none >
+            [physicalTime: 0]
+            [numberProcessors: 1]} .
 endom
 
 omod ANALYSIS-OVERLAPPINGNAMES is
@@ -79,8 +83,8 @@ omod SIMULATION-OVERLAPPINGNAMES is
     including TIMED-SIMULATION-DYNAMICS .
 endom
 
-red in MODELCHECKER-OVERLAPPINGNAMES : modelCheck(initSystem timeBound INF , ([] (( (@ OverlappingNames.worker.m-sv.shared in OverlappingNames.worker) >= @ [0] ))) ) .
+red in MODELCHECKER-OVERLAPPINGNAMES : modelCheck(initSystem timeBound 1 , ([] (( (@ OverlappingNames.worker.m-sv.shared in OverlappingNames.worker) >= @ [0] ))) ) .
 
-red in MODELCHECKER-OVERLAPPINGNAMES : modelCheck(initSystem timeBound INF , ([] (((event(OverlappingNames.worker, OverlappingNames.worker.m-la.shared) inQueue)) -> ((event(OverlappingNames.worker, OverlappingNames.worker.m-la.shared) inQueue)))) ) .
+red in MODELCHECKER-OVERLAPPINGNAMES : modelCheck(initSystem timeBound 1 , ([] (((event(OverlappingNames.worker, OverlappingNames.worker.m-la.shared) inQueue)) -> ((event(OverlappingNames.worker, OverlappingNames.worker.m-la.shared) inQueue)))) ) .
 
 quit

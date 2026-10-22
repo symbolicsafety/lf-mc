@@ -1,0 +1,82 @@
+---(****************************
+ * Auto-generated Maude model *
+ ******************************)---
+omod TWOTIMELINES is
+    including LF-REPR .
+    protecting LF-VALUE-TIME .
+
+    op TwoTimelines : -> ReactorId [ctor] .
+    op TwoTimelines.m-sv.result : -> RVarId [ctor] .
+    op TwoTimelines.m-la.work : -> RActionId [ctor] .
+    op startup : -> RActionId [ctor] .
+    op init : -> Configuration .
+
+    eq init =
+        < TwoTimelines : Reactor |
+            inports : none,
+            outports : none,
+            state :
+                ( TwoTimelines.m-sv.result |-> [0] ),
+            timers : none,
+            actions :
+                < TwoTimelines.m-la.work : LogicalAction | minDelay : 0, minSpacing : 0, policy : defer, payload : [0] >
+                < startup : LogicalAction | minDelay : 0, minSpacing : 0, policy : defer, payload : [0] >,
+            reactions :
+                (reaction when (startup) --> (TwoTimelines.m-la.work) do {
+                    schedule(TwoTimelines.m-la.work, [0], [1])
+                })
+                (reaction when (TwoTimelines.m-la.work) do {
+                    (TwoTimelines.m-sv.result := [1])
+                } deadline 1 {
+                    (TwoTimelines.m-sv.result := [2])
+                } exTime 0 0)
+        >
+    .
+endom
+
+omod TEST-TWOTIMELINES is
+    including TWOTIMELINES .
+    including DYNAMICS-WITHOUT-TICK .
+
+    ops env queue rxns : -> Oid [ctor] .
+
+    op initSystem : -> GlobalSystem .
+    eq minExtime = 2 .
+    eq maxExtime = 2 .
+    eq initSystem =
+        { < env : Environment |
+            physicalActions : none
+             >
+            addReactionIndices(init)
+            < queue : EventQueue | queue :
+            addStartup(startup, init, empty) >
+            < rxns : Invoked | reactions : none >
+            [physicalTime: 0]
+            [numberProcessors: 2]} .
+endom
+
+omod ANALYSIS-TWOTIMELINES is
+    including TEST-TWOTIMELINES .
+    including LF-PROP-EXT .
+    including LF-SEARCH-COMMAND .
+endom
+
+omod MODELCHECKER-TWOTIMELINES is
+    including TEST-TWOTIMELINES .
+    including LF-OUTPUT-COUNTEREXAMPLE .
+    including LF-PROP-EXT .
+    including MODEL-CHECKER .
+endom
+
+omod SIMULATION-TWOTIMELINES is
+    including TEST-TWOTIMELINES .
+    including TIMED-SIMULATION-DYNAMICS .
+endom
+
+red in ANALYSIS-TWOTIMELINES : search in 'ANALYSIS-TWOTIMELINES : initSystem timeBound 10 =>* (( (@ TwoTimelines.m-sv.result in TwoTimelines) === @ [2] )) .
+
+red in MODELCHECKER-TWOTIMELINES : modelCheck(initSystem timeBound 10 , ([] (( (@ TwoTimelines.m-sv.result in TwoTimelines) >= @ [0] ))) ) .
+
+rew [10] in SIMULATION-TWOTIMELINES : initSystem timeBound 10 .
+
+quit

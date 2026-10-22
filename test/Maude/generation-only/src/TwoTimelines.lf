@@ -1,0 +1,25 @@
+target C
+
+@maude(analysis = "reachability", timeBound = 10 nsec,
+       minExtime = 2 nsec, maxExtime = 2 nsec, numberProcessors = 2,
+       goal = "result in TwoTimelines == 2")
+@maude(analysis = "ltl", timeBound = 10 nsec,
+       goal = "[] (result in TwoTimelines >= 0)")
+@maude(analysis = "simulation", timeBound = 10 nsec, rewrites = 10)
+main reactor TwoTimelines {
+  state result: int = 0
+  logical action work: int
+
+  // Inherits 2 .. 2. The logical action retains logical time zero.
+  reaction(startup) -> work {=
+    lf_schedule_int(work, 0, 1);
+  =}
+
+  // At physical time 2, deadline 1 has elapsed; the handler sets result to 2.
+  @maudeExecTime(minExtime = 0, maxExtime = 0 nsec)
+  reaction(work) {=
+    self->result = 1;
+  =} deadline(1 nsec) {=
+    self->result = 2;
+  =}
+}

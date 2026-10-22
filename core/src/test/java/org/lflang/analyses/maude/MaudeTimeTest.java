@@ -7,8 +7,22 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.lflang.TimeUnit;
+import org.lflang.TimeValue;
 
 class MaudeTimeTest {
+
+  @Test
+  void convertsResolvedTimeValuesWithCheckedArithmetic() {
+    assertEquals(
+        604_800_000_000_000L,
+        MaudeTime.toNanoseconds(new TimeValue(1, TimeUnit.WEEK), "deadline", true));
+    assertEquals(0, MaudeTime.toNanoseconds(TimeValue.ZERO, "deadline", true));
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            MaudeTime.toNanoseconds(
+                new TimeValue(Long.MAX_VALUE, TimeUnit.SECOND), "deadline", true));
+  }
 
   @Test
   void defaultsToMilliseconds() {

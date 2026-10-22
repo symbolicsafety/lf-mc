@@ -15,9 +15,9 @@ reactor Worker {
   =}
 }
 
-@maude(analysis = "ltl", goal = "[] (shared in worker >= 0)")
+@maude(analysis = "ltl", timeBound = 1 nsec, goal = "[] (shared in worker >= 0)")
 @maude(
-    analysis = "ltl",
+    analysis = "ltl", timeBound = 1 nsec,
     goal = "[] ((event(worker, shared) inQueue) -> (event(worker, shared) inQueue))")
 main reactor OverlappingNames {
   worker = new Worker()

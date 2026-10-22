@@ -31,6 +31,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import org.lflang.TimeUnit;
 import org.lflang.ast.ASTUtils;
 import org.lflang.lf.AttrParm;
 import org.lflang.lf.Attribute;
@@ -150,9 +151,31 @@ public class AttributeSpec {
   record AttrParamSpec(String name, AttrParamType type, boolean isOptional) {
 
     // Check if a parameter has the right type.
-    // Currently, only String, Int, Boolean, Float, and target language are supported.
+    // Time parameters may require a unit or allow a default unit.
     public void check(LFValidator validator, AttrParm parm) {
       switch (type) {
+        case TIME, OPTIONAL_UNIT_TIME -> {
+          String[] parts = parm.getValue().trim().split("\\s+");
+          boolean valid = parts.length <= 2 && parts[0].matches("[0-9]+");
+          if (valid && parts.length == 1 && type == AttrParamType.TIME) {
+            valid = parts[0].matches("0+");
+          } else if (valid && parts.length == 2) {
+            try {
+              TimeUnit.fromName(parts[1]);
+            } catch (IllegalArgumentException exception) {
+              valid = false;
+            }
+          }
+          if (!valid) {
+            validator.error(
+                "Incorrect type: \""
+                    + parm.getName()
+                    + (type == AttrParamType.TIME
+                        ? "\" should be a nonnegative integer time with a unit (or unitless 0)."
+                        : "\" should be a nonnegative integer time with an optional unit."),
+                Literals.ATTRIBUTE__ATTR_NAME);
+          }
+        }
         case STRING -> {
           if (!StringUtil.hasQuotes(parm.getValue())) {
             validator.error(
@@ -188,6 +211,8 @@ public class AttributeSpec {
 
   /** The type of attribute parameters currently supported. */
   enum AttrParamType {
+    TIME,
+    OPTIONAL_UNIT_TIME,
     STRING,
     INT,
     BOOLEAN,
@@ -251,11 +276,19 @@ public class AttributeSpec {
         new AttributeSpec(
             List.of(
                 new AttrParamSpec("analysis", AttrParamType.STRING, false),
-                new AttrParamSpec("timeBound", AttrParamType.INT, true),
-                new AttrParamSpec("timeBoundUnit", AttrParamType.STRING, true),
+                new AttrParamSpec("timeBound", AttrParamType.OPTIONAL_UNIT_TIME, true),
                 new AttrParamSpec("goal", AttrParamType.STRING, true),
                 new AttrParamSpec("rewrites", AttrParamType.INT, true),
-                new AttrParamSpec("type", AttrParamType.STRING, true))));
+                new AttrParamSpec("type", AttrParamType.STRING, true),
+                new AttrParamSpec("minExtime", AttrParamType.TIME, true),
+                new AttrParamSpec("maxExtime", AttrParamType.TIME, true),
+                new AttrParamSpec("numberProcessors", AttrParamType.INT, true))));
+    ATTRIBUTE_SPECS_BY_NAME.put(
+        "maudeExecTime",
+        new AttributeSpec(
+            List.of(
+                new AttrParamSpec("minExtime", AttrParamType.TIME, false),
+                new AttrParamSpec("maxExtime", AttrParamType.TIME, false))));
     ATTRIBUTE_SPECS_BY_NAME.put("_c_body", new AttributeSpec(null));
     ATTRIBUTE_SPECS_BY_NAME.put(
         "_tpoLevel",

@@ -257,7 +257,11 @@ Attribute:
 ;
 
 AttrParm:
-    (name=ID '=')? value=Literal;
+    (name=ID '=')? value=AttributeValue;
+
+// Keep attribute values as strings, including an optional inline time unit.
+AttributeValue:
+    Literal TimeUnit?;
 
 /////////// For target parameters
 

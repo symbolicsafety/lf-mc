@@ -2174,6 +2174,89 @@ public class LinguaFrancaValidationTest {
   }
 
   @Test
+  public void testMaudeTimingAttributeSchemas() throws Exception {
+    String testCase =
+        """
+            target C
+            @maude(
+              analysis = "reachability",
+              timeBound = 10 nsec,
+              minExtime = 1 nsec,
+              maxExtime = 2 usec,
+              numberProcessors = 2
+            )
+            main reactor {
+              @maudeExecTime(
+                minExtime = 0,
+                maxExtime = 0 nsec
+              )
+              reaction(startup) {==}
+            }
+        """;
+
+    validator.assertNoIssues(parseWithoutError(testCase));
+  }
+
+  @Test
+  public void testMaudeExecTimeRequiresBothBounds() throws Exception {
+    String testCase =
+        """
+            target C
+            main reactor {
+              @maudeExecTime(minExtime = 0)
+              reaction(startup) {==}
+            }
+        """;
+
+    validator.assertError(
+        parseWithoutError(testCase),
+        LfPackage.eINSTANCE.getAttribute(),
+        null,
+        "Missing required attribute parameter 'maxExtime'.");
+  }
+
+  @Test
+  public void testMaudeTimingAttributeParameterTypes() throws Exception {
+    String testCase =
+        """
+            target C
+            @maude(analysis = "reachability", numberProcessors = "two")
+            main reactor {
+              @maudeExecTime(
+                minExtime = 0,
+                maxExtime = 1
+              )
+              reaction(startup) {==}
+            }
+        """;
+    Model model = parseWithoutError(testCase);
+
+    validator.assertError(
+        model,
+        LfPackage.eINSTANCE.getAttribute(),
+        null,
+        "Incorrect type: \"numberProcessors\" should have type Int.");
+    validator.assertError(
+        model,
+        LfPackage.eINSTANCE.getAttribute(),
+        null,
+        "\"maxExtime\" should be a nonnegative integer time with a unit");
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"1", "-1 nsec", "1 fortnight", "\"1 nsec\"", "1.5 msec"})
+  public void testInvalidMaudeExecutionTime(String value) throws Exception {
+    validator.assertError(
+        parseWithoutError(
+            "target C\n@maude(analysis = \"reachability\", minExtime = "
+                + value
+                + ", maxExtime = 2 sec)\nmain reactor {}"),
+        LfPackage.eINSTANCE.getAttribute(),
+        null,
+        "\"minExtime\" should be a nonnegative integer time with a unit");
+  }
+
+  @Test
   public void testInitialMode() throws Exception {
     String testCase =
         """

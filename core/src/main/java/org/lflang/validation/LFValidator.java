@@ -60,6 +60,7 @@ import org.lflang.AttributeUtils;
 import org.lflang.InferredType;
 import org.lflang.ModelInfo;
 import org.lflang.TimeValue;
+import org.lflang.analyses.maude.MaudeTiming;
 import org.lflang.ast.ASTUtils;
 import org.lflang.federated.serialization.SupportedSerializers;
 import org.lflang.federated.validation.FedValidator;
@@ -1155,6 +1156,30 @@ public class LFValidator extends BaseLFValidator {
     }
     // Check the validity of the attribute.
     spec.check(this, attr);
+    if (name.equals("maude") || name.equals("maudeExecTime")) {
+      if (target != Target.C) {
+        error("@" + name + " is only supported with target C.", Literals.ATTRIBUTE__ATTR_NAME);
+      }
+      if (name.equals("maude")
+          && (!(attr.eContainer() instanceof Reactor reactor) || !reactor.isMain())) {
+        error("@maude is only allowed on the main reactor.", Literals.ATTRIBUTE__ATTR_NAME);
+        return;
+      }
+      if (name.equals("maudeExecTime")) {
+        if (!(attr.eContainer() instanceof Reaction)) {
+          error("@maudeExecTime is only allowed on a reaction.", Literals.ATTRIBUTE__ATTR_NAME);
+          return;
+        }
+        if (AttributeUtils.findAttributesByName(attr.eContainer(), name).size() > 1) {
+          error("Duplicate @maudeExecTime annotation.", Literals.ATTRIBUTE__ATTR_NAME);
+        }
+      }
+      try {
+        MaudeTiming.validate(attr);
+      } catch (IllegalArgumentException exception) {
+        error(exception.getMessage(), Literals.ATTRIBUTE__ATTR_NAME);
+      }
+    }
   }
 
   @Check(CheckType.FAST)

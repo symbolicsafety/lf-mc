@@ -1,11 +1,27 @@
 package org.lflang.analyses.maude;
 
 import org.lflang.TimeUnit;
+import org.lflang.TimeValue;
 
 /** Converts time-valued Maude inputs to nanoseconds. */
 final class MaudeTime {
 
   private MaudeTime() {}
+
+  /** Convert an instance-resolved LF duration using checked nanosecond arithmetic. */
+  static long toNanoseconds(TimeValue value, String description, boolean allowZero) {
+    return toNanoseconds(value.getMagnitude(), value.getUnit(), description, allowZero);
+  }
+
+  /** Parse an inline annotation duration, allowing unitless zero. */
+  static long parseInline(String value, String name, TimeUnit defaultUnit) {
+    String[] parts = value.trim().split("\\s+");
+    if (parts.length > 2) {
+      throw new IllegalArgumentException(
+          name + " must be an integer followed by an optional time unit.");
+    }
+    return toNanoseconds(parts[0], parts.length == 2 ? parts[1] : null, name, defaultUnit, true);
+  }
 
   /**
    * Convert a positive annotation parameter to nanoseconds.

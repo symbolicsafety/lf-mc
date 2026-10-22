@@ -40,6 +40,8 @@ omod TEST-ACTIONTIMING is
     ops env queue rxns : -> Oid [ctor] .
 
     op initSystem : -> GlobalSystem .
+    eq minExtime = 0 .
+    eq maxExtime = 0 .
     eq initSystem =
         { < env : Environment |
             physicalActions : none
@@ -47,7 +49,9 @@ omod TEST-ACTIONTIMING is
             addReactionIndices(init)
             < queue : EventQueue | queue : 
             addStartup(startup, init, empty) >
-            < rxns : Invoked | reactions : none >} .
+            < rxns : Invoked | reactions : none >
+            [physicalTime: 0]
+            [numberProcessors: 1]} .
 endom
 
 omod ANALYSIS-ACTIONTIMING is

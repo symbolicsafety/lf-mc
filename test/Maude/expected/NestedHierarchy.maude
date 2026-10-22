@@ -116,6 +116,8 @@ omod TEST-NESTEDHIERARCHY is
     ops env queue rxns : -> Oid [ctor] .
 
     op initSystem : -> GlobalSystem .
+    eq minExtime = 0 .
+    eq maxExtime = 0 .
     eq initSystem =
         { < env : Environment |
             physicalActions : none
@@ -123,7 +125,9 @@ omod TEST-NESTEDHIERARCHY is
             addReactionIndices(init)
             < queue : EventQueue | queue :
             addInitialTimers(init, empty) >
-            < rxns : Invoked | reactions : none >} .
+            < rxns : Invoked | reactions : none >
+            [physicalTime: 0]
+            [numberProcessors: 1]} .
 endom
 
 omod ANALYSIS-NESTEDHIERARCHY is

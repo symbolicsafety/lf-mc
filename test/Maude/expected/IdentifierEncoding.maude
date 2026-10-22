@@ -175,6 +175,8 @@ omod TEST-IDENTIFIERENCODING is
     ops env queue rxns : -> Oid [ctor] .
 
     op initSystem : -> GlobalSystem .
+    eq minExtime = 0 .
+    eq maxExtime = 0 .
     eq initSystem =
         { < env : Environment |
             physicalActions : none
@@ -182,7 +184,9 @@ omod TEST-IDENTIFIERENCODING is
             addReactionIndices(init)
             < queue : EventQueue | queue :
             addStartup(startup, init, empty) >
-            < rxns : Invoked | reactions : none >} .
+            < rxns : Invoked | reactions : none >
+            [physicalTime: 0]
+            [numberProcessors: 1]} .
 endom
 
 omod ANALYSIS-IDENTIFIERENCODING is
@@ -203,12 +207,12 @@ omod SIMULATION-IDENTIFIERENCODING is
     including TIMED-SIMULATION-DYNAMICS .
 endom
 
-red in MODELCHECKER-IDENTIFIERENCODING : modelCheck(initSystem timeBound INF , ([] (( (@ IdentifierEncoding.workerZuone.m-sv.aZub in IdentifierEncoding.workerZuone) >= @ [0] ))) ) .
+red in MODELCHECKER-IDENTIFIERENCODING : modelCheck(initSystem timeBound 1 , ([] (( (@ IdentifierEncoding.workerZuone.m-sv.aZub in IdentifierEncoding.workerZuone) >= @ [0] ))) ) .
 
-red in MODELCHECKER-IDENTIFIERENCODING : modelCheck(initSystem timeBound INF , ([] (( (@ IdentifierEncoding.workerone.m-sv.ab in IdentifierEncoding.workerone) >= @ [0] ))) ) .
+red in MODELCHECKER-IDENTIFIERENCODING : modelCheck(initSystem timeBound 1 , ([] (( (@ IdentifierEncoding.workerone.m-sv.ab in IdentifierEncoding.workerone) >= @ [0] ))) ) .
 
-red in MODELCHECKER-IDENTIFIERENCODING : modelCheck(initSystem timeBound INF , ([] (( (@ IdentifierEncoding.workerZZuone.m-sv.aZZub in IdentifierEncoding.workerZZuone) >= @ [0] ))) ) .
+red in MODELCHECKER-IDENTIFIERENCODING : modelCheck(initSystem timeBound 1 , ([] (( (@ IdentifierEncoding.workerZZuone.m-sv.aZZub in IdentifierEncoding.workerZZuone) >= @ [0] ))) ) .
 
-red in MODELCHECKER-IDENTIFIERENCODING : modelCheck(initSystem timeBound INF , ([] (( (@ IdentifierEncoding.mZusv.m-sv.mZusv in IdentifierEncoding.mZusv) >= @ [0] ))) ) .
+red in MODELCHECKER-IDENTIFIERENCODING : modelCheck(initSystem timeBound 1 , ([] (( (@ IdentifierEncoding.mZusv.m-sv.mZusv in IdentifierEncoding.mZusv) >= @ [0] ))) ) .
 
 quit
