@@ -8,12 +8,12 @@ omod PROPERTYARITHMETIC is
     op PropertyArithmetic : -> ReactorId [ctor] .
     op PropertyArithmetic.m-sv.unused : -> RVarId [ctor] .
     op init : -> Configuration .
-    
-    eq init = 
+
+    eq init =
         < PropertyArithmetic : Reactor |
             inports : none,
             outports : none,
-            state : 
+            state :
                 ( PropertyArithmetic.m-sv.unused |-> [0] ),
             timers : none,
             actions : none,
@@ -24,7 +24,7 @@ endom
 
 omod TEST-PROPERTYARITHMETIC is
     including PROPERTYARITHMETIC .
-    including DYNAMICS-WITHOUT-TICK .
+    including DYNAMICS-FUNCTIONS .
 
     ops env queue rxns : -> Oid [ctor] .
 
@@ -34,39 +34,45 @@ omod TEST-PROPERTYARITHMETIC is
     eq initSystem =
         { < env : Environment |
             physicalActions : none
-             > 
+             >
             addReactionIndices(init)
-            < queue : EventQueue | queue : 
-            empty >
+            < queue : EventQueue | queue :
+            empty, pastActions : empty >
             < rxns : Invoked | reactions : none >
             [physicalTime: 0]
             [numberProcessors: 1]} .
 endom
 
-omod ANALYSIS-PROPERTYARITHMETIC is
+omod ANALYSIS-PROPERTYARITHMETIC-1 is
     including TEST-PROPERTYARITHMETIC .
-    including LF-PROP-EXT .
-    including LF-SEARCH-COMMAND .
+    including ANALYZE-TIMEBOUNDED-LOGICALTIME .
+    eq timeBound = 0 .
 endom
 
-omod MODELCHECKER-PROPERTYARITHMETIC is
+search [1] in ANALYSIS-PROPERTYARITHMETIC-1 : initSystem in time 0 =>* CS:ClockedSystem such that ((CS:ClockedSystem |= (@ [1] + (@ [2] * @ [3])) === (@ [7]))) .
+
+omod ANALYSIS-PROPERTYARITHMETIC-2 is
     including TEST-PROPERTYARITHMETIC .
-    including LF-OUTPUT-COUNTEREXAMPLE .
-    including LF-PROP-EXT .
-    including MODEL-CHECKER .
+    including ANALYZE-TIMEBOUNDED-LOGICALTIME .
+    eq timeBound = 0 .
 endom
 
-omod SIMULATION-PROPERTYARITHMETIC is
+search [1] in ANALYSIS-PROPERTYARITHMETIC-2 : initSystem in time 0 =>* CS:ClockedSystem such that ((CS:ClockedSystem |= (@ [8] - @ [3] - @ [2]) === (@ [3]))) .
+
+omod ANALYSIS-PROPERTYARITHMETIC-3 is
     including TEST-PROPERTYARITHMETIC .
-    including TIMED-SIMULATION-DYNAMICS .
+    including ANALYZE-TIMEBOUNDED-LOGICALTIME .
+    eq timeBound = 0 .
 endom
 
-red in ANALYSIS-PROPERTYARITHMETIC : search in 'ANALYSIS-PROPERTYARITHMETIC : initSystem timeBound 0 =>* ((@ [1] + (@ [2] * @ [3])) === (@ [7])) .
+search [1] in ANALYSIS-PROPERTYARITHMETIC-3 : initSystem in time 0 =>* CS:ClockedSystem such that ((CS:ClockedSystem |= ((@ [1] + @ [2]) * @ [3]) === (@ [9]))) .
 
-red in ANALYSIS-PROPERTYARITHMETIC : search in 'ANALYSIS-PROPERTYARITHMETIC : initSystem timeBound 0 =>* ((@ [8] - @ [3] - @ [2]) === (@ [3])) .
+omod ANALYSIS-PROPERTYARITHMETIC-4 is
+    including TEST-PROPERTYARITHMETIC .
+    including ANALYZE-TIMEBOUNDED-LOGICALTIME .
+    eq timeBound = 0 .
+endom
 
-red in ANALYSIS-PROPERTYARITHMETIC : search in 'ANALYSIS-PROPERTYARITHMETIC : initSystem timeBound 0 =>* (((@ [1] + @ [2]) * @ [3]) === (@ [9])) .
-
-red in ANALYSIS-PROPERTYARITHMETIC : search in 'ANALYSIS-PROPERTYARITHMETIC : initSystem timeBound 0 =>* ((@ [1]) === (@ [1])) .
+search [1] in ANALYSIS-PROPERTYARITHMETIC-4 : initSystem in time 0 =>* CS:ClockedSystem such that ((CS:ClockedSystem |= (@ [1]) === (@ [1]))) .
 
 quit

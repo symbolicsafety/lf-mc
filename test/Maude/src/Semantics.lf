@@ -1,0 +1,16 @@
+target C
+
+@maude(analysis = "simulation", rewrites = 10)
+@maude(analysis = "simulation", semantics = "smallstep", rewrites = 10)
+@maude(analysis = "reachability", timeBound = 2 nsec,
+       goal = "count in Semantics == 1")
+@maude(analysis = "reachability", semantics = "smallstep", timeBound = 3 nsec,
+       goal = "count in Semantics == 1")
+@maude(analysis = "ltl", timeBound = 2 nsec,
+       goal = "<> (count in Semantics == 1)")
+@maude(analysis = "ltl", semantics = "smallstep", timeBound = 3 nsec,
+       goal = "<> (count in Semantics == 1)")
+main reactor Semantics {
+  state count: int = 0
+  reaction(startup) {= self->count = 1; =}
+}

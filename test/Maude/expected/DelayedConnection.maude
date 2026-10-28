@@ -30,7 +30,7 @@ omod DELAYEDCONNECTION is
             state : empty,
             timers : none,
             actions :
-                < startup : LogicalAction | minDelay : 0, minSpacing : 0, policy : defer, payload : [0] >,
+                < startup : LogicalAction | minDelay : 0, minSpacing : 0, policy : noMinSpacing, payload : [0] >,
             reactions :
                 (reaction when (startup) --> (DelayedConnection.source.m-out.out) do {
                     (DelayedConnection.source.m-out.out <- [1])
@@ -55,7 +55,7 @@ endom
 
 omod TEST-DELAYEDCONNECTION is
     including DELAYEDCONNECTION .
-    including DYNAMICS-WITHOUT-TICK .
+    including DYNAMICS-FUNCTIONS .
 
     ops env queue rxns : -> Oid [ctor] .
 
@@ -68,30 +68,18 @@ omod TEST-DELAYEDCONNECTION is
              >
             addReactionIndices(init)
             < queue : EventQueue | queue :
-            addStartup(startup, init, empty) >
+            addStartup(startup, init, empty), pastActions : empty >
             < rxns : Invoked | reactions : none >
             [physicalTime: 0]
             [numberProcessors: 1]} .
 endom
 
-omod ANALYSIS-DELAYEDCONNECTION is
+omod ANALYSIS-DELAYEDCONNECTION-1 is
     including TEST-DELAYEDCONNECTION .
-    including LF-PROP-EXT .
-    including LF-SEARCH-COMMAND .
+    including ANALYZE-TIMEBOUNDED-LOGICALTIME .
+    eq timeBound = 2000000 .
 endom
 
-omod MODELCHECKER-DELAYEDCONNECTION is
-    including TEST-DELAYEDCONNECTION .
-    including LF-OUTPUT-COUNTEREXAMPLE .
-    including LF-PROP-EXT .
-    including MODEL-CHECKER .
-endom
-
-omod SIMULATION-DELAYEDCONNECTION is
-    including TEST-DELAYEDCONNECTION .
-    including TIMED-SIMULATION-DYNAMICS .
-endom
-
-red in ANALYSIS-DELAYEDCONNECTION : search in 'ANALYSIS-DELAYEDCONNECTION : initSystem timeBound 2000000 =>* (( (@ DelayedConnection.sink.m-sv.last in DelayedConnection.sink) === @ [1] )) .
+search [1] in ANALYSIS-DELAYEDCONNECTION-1 : initSystem in time 0 =>* CS:ClockedSystem such that ((CS:ClockedSystem |= ( (@ DelayedConnection.sink.m-sv.last in DelayedConnection.sink) === @ [1] ))) .
 
 quit

@@ -30,8 +30,8 @@ omod OVERLAPPINGNAMES is
                 ( OverlappingNames.worker.m-sv.shared |-> [0] ),
             timers : none,
             actions :
-                < OverlappingNames.worker.m-la.shared : LogicalAction | minDelay : 0, minSpacing : 0, policy : defer, payload : [0] >
-                < startup : LogicalAction | minDelay : 0, minSpacing : 0, policy : defer, payload : [0] >,
+                < OverlappingNames.worker.m-la.shared : LogicalAction | minDelay : 0, minSpacing : 0, policy : noMinSpacing, payload : [0] >
+                < startup : LogicalAction | minDelay : 0, minSpacing : 0, policy : noMinSpacing, payload : [0] >,
             reactions :
                 (reaction when (startup) --> (OverlappingNames.worker.m-la.shared) do {
                     schedule(OverlappingNames.worker.m-la.shared, [0], [1])
@@ -46,7 +46,7 @@ endom
 
 omod TEST-OVERLAPPINGNAMES is
     including OVERLAPPINGNAMES .
-    including DYNAMICS-WITHOUT-TICK .
+    including DYNAMICS-FUNCTIONS .
 
     ops env queue rxns : -> Oid [ctor] .
 
@@ -59,32 +59,26 @@ omod TEST-OVERLAPPINGNAMES is
              >
             addReactionIndices(init)
             < queue : EventQueue | queue :
-            addStartup(startup, init, empty) >
+            addStartup(startup, init, empty), pastActions : empty >
             < rxns : Invoked | reactions : none >
             [physicalTime: 0]
             [numberProcessors: 1]} .
 endom
 
-omod ANALYSIS-OVERLAPPINGNAMES is
+omod MODELCHECKER-OVERLAPPINGNAMES-1 is
     including TEST-OVERLAPPINGNAMES .
-    including LF-PROP-EXT .
-    including LF-SEARCH-COMMAND .
+    including ANALYZE-TIMEBOUNDED-LOGICALTIME .
+    eq timeBound = 1 .
 endom
 
-omod MODELCHECKER-OVERLAPPINGNAMES is
+red in MODELCHECKER-OVERLAPPINGNAMES-1 : modelCheck(initSystem in time 0 , ([] (( (@ OverlappingNames.worker.m-sv.shared in OverlappingNames.worker) >= @ [0] ))) ) .
+
+omod MODELCHECKER-OVERLAPPINGNAMES-2 is
     including TEST-OVERLAPPINGNAMES .
-    including LF-OUTPUT-COUNTEREXAMPLE .
-    including LF-PROP-EXT .
-    including MODEL-CHECKER .
+    including ANALYZE-TIMEBOUNDED-LOGICALTIME .
+    eq timeBound = 1 .
 endom
 
-omod SIMULATION-OVERLAPPINGNAMES is
-    including TEST-OVERLAPPINGNAMES .
-    including TIMED-SIMULATION-DYNAMICS .
-endom
-
-red in MODELCHECKER-OVERLAPPINGNAMES : modelCheck(initSystem timeBound 1 , ([] (( (@ OverlappingNames.worker.m-sv.shared in OverlappingNames.worker) >= @ [0] ))) ) .
-
-red in MODELCHECKER-OVERLAPPINGNAMES : modelCheck(initSystem timeBound 1 , ([] (((event(OverlappingNames.worker, OverlappingNames.worker.m-la.shared) inQueue)) -> ((event(OverlappingNames.worker, OverlappingNames.worker.m-la.shared) inQueue)))) ) .
+red in MODELCHECKER-OVERLAPPINGNAMES-2 : modelCheck(initSystem in time 0 , ([] (((event(OverlappingNames.worker, OverlappingNames.worker.m-la.shared) inQueue)) -> ((event(OverlappingNames.worker, OverlappingNames.worker.m-la.shared) inQueue)))) ) .
 
 quit

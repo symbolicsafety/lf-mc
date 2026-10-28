@@ -45,6 +45,31 @@ class MaudeActionTimerTimingTest {
   }
 
   @Test
+  void distinguishesOmittedSpacingFromExplicitZeroForBothActionOrigins() {
+    for (var origin : new ActionOrigin[] {ActionOrigin.LOGICAL, ActionOrigin.PHYSICAL}) {
+      for (Integer spacing : new Integer[] {null, 0, 5}) {
+        for (String policy : new String[] {null, "defer", "drop", "replace"}) {
+          var reactor = reactor("Spacing");
+          var action = FACTORY.createAction();
+          action.setName("step");
+          action.setOrigin(origin);
+          if (spacing != null) action.setMinSpacing(time(spacing, "nsec"));
+          action.setPolicy(policy);
+          reactor.getActions().add(action);
+          var wrapped = wrap(reactor);
+          var result =
+              origin == ActionOrigin.LOGICAL
+                  ? wrapped.logicalActions.get(0)
+                  : wrapped.physicalActions.get(0);
+          assertEquals(spacing == null ? 0 : spacing.longValue(), result.minSpacing);
+          assertEquals(
+              spacing == null ? "noMinSpacing" : policy == null ? "defer" : policy, result.policy);
+        }
+      }
+    }
+  }
+
+  @Test
   void rejectsActionTimeOverflow() {
     var reactor = reactor("ActionOverflow");
     var action = FACTORY.createAction();

@@ -276,6 +276,7 @@ public class AttributeSpec {
         new AttributeSpec(
             List.of(
                 new AttrParamSpec("analysis", AttrParamType.STRING, false),
+                new AttrParamSpec("semantics", AttrParamType.STRING, true),
                 new AttrParamSpec("timeBound", AttrParamType.OPTIONAL_UNIT_TIME, true),
                 new AttrParamSpec("goal", AttrParamType.STRING, true),
                 new AttrParamSpec("rewrites", AttrParamType.INT, true),

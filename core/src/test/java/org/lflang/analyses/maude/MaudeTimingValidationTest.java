@@ -28,6 +28,26 @@ class MaudeTimingValidationTest {
   }
 
   @Test
+  void semanticsDefaultsAndAcceptsBothValues() throws Exception {
+    Model model =
+        parse(
+            """
+            target C
+            @maude(analysis = "simulation", rewrites = 1)
+            @maude(analysis = "simulation", rewrites = 1, semantics = "logicaltime")
+            @maude(analysis = "simulation", rewrites = 1, semantics = "smallstep")
+            @maude(analysis = "simulation", rewrites = 1, semantics = "smallstep")
+            main reactor {}
+            """);
+    validator.assertNoErrors(model);
+    var attributes = model.getReactors().get(0).getAttributes();
+    assertEquals(MaudeSemantics.LOGICALTIME, MaudeSemantics.from(attributes.get(0)));
+    assertEquals(MaudeSemantics.LOGICALTIME, MaudeSemantics.from(attributes.get(1)));
+    assertEquals(MaudeSemantics.SMALLSTEP, MaudeSemantics.from(attributes.get(2)));
+    assertEquals(MaudeSemantics.SMALLSTEP, MaudeSemantics.from(attributes.get(3)));
+  }
+
+  @Test
   void resolvesSharedSettingsAndPreservesZeroOverride() throws Exception {
     Model model =
         parse(
@@ -135,7 +155,8 @@ main reactor {
         "rewrites = 0 | rewrites must be a positive integer",
         "rewrites = -1 | rewrites must be a positive integer",
         "rewrites = 2147483648 | rewrites must be a positive integer",
-        "timeBoundUnit = \"nsec\" | unknown attribute parameter"
+        "timeBoundUnit = \"nsec\" | unknown attribute parameter",
+        "semantics = \"other\" | semantics must be logicaltime or smallstep"
       })
   void rejectsInvalidSettings(String settings, String diagnostic) throws Exception {
     validator.assertError(

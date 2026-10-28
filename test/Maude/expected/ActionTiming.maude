@@ -11,18 +11,18 @@ omod ACTIONTIMING is
     op startup : -> RActionId [ctor] .
     op update : -> ActionPolicy [ctor] .
     op init : -> Configuration .
-    
-    eq init = 
+
+    eq init =
         < ActionTiming : Reactor |
             inports : none,
             outports : none,
-            state : 
+            state :
                 ( ActionTiming.m-sv.last |-> [0] ),
             timers : none,
-            actions : 
+            actions :
                 < ActionTiming.m-la.step : LogicalAction | minDelay : 1000000, minSpacing : 2000000, policy : update, payload : [0] >
-                < startup : LogicalAction | minDelay : 0, minSpacing : 0, policy : defer, payload : [0] >,
-            reactions : 
+                < startup : LogicalAction | minDelay : 0, minSpacing : 0, policy : noMinSpacing, payload : [0] >,
+            reactions :
                 (reaction when (startup) --> (ActionTiming.m-la.step) do {
                     schedule(ActionTiming.m-la.step, [0], [1])
                 })
@@ -35,7 +35,7 @@ endom
 
 omod TEST-ACTIONTIMING is
     including ACTIONTIMING .
-    including DYNAMICS-WITHOUT-TICK .
+    including DYNAMICS-FUNCTIONS .
 
     ops env queue rxns : -> Oid [ctor] .
 
@@ -45,35 +45,29 @@ omod TEST-ACTIONTIMING is
     eq initSystem =
         { < env : Environment |
             physicalActions : none
-             > 
+             >
             addReactionIndices(init)
-            < queue : EventQueue | queue : 
-            addStartup(startup, init, empty) >
+            < queue : EventQueue | queue :
+            addStartup(startup, init, empty), pastActions : empty >
             < rxns : Invoked | reactions : none >
             [physicalTime: 0]
             [numberProcessors: 1]} .
 endom
 
-omod ANALYSIS-ACTIONTIMING is
+omod ANALYSIS-ACTIONTIMING-1 is
     including TEST-ACTIONTIMING .
-    including LF-PROP-EXT .
-    including LF-SEARCH-COMMAND .
+    including ANALYZE-TIMEBOUNDED-LOGICALTIME .
+    eq timeBound = 2000000 .
 endom
 
-omod MODELCHECKER-ACTIONTIMING is
+search [1] in ANALYSIS-ACTIONTIMING-1 : initSystem in time 0 =>* CS:ClockedSystem such that ((CS:ClockedSystem |= ( (@ ActionTiming.m-sv.last in ActionTiming) === @ [1] ))) .
+
+omod ANALYSIS-ACTIONTIMING-2 is
     including TEST-ACTIONTIMING .
-    including LF-OUTPUT-COUNTEREXAMPLE .
-    including LF-PROP-EXT .
-    including MODEL-CHECKER .
+    including ANALYZE-TIMEBOUNDED-LOGICALTIME .
+    eq timeBound = 2000000 .
 endom
 
-omod SIMULATION-ACTIONTIMING is
-    including TEST-ACTIONTIMING .
-    including TIMED-SIMULATION-DYNAMICS .
-endom
-
-red in ANALYSIS-ACTIONTIMING : search in 'ANALYSIS-ACTIONTIMING : initSystem timeBound 2000000 =>* (( (@ ActionTiming.m-sv.last in ActionTiming) === @ [1] )) .
-
-red in ANALYSIS-ACTIONTIMING : search in 'ANALYSIS-ACTIONTIMING : initSystem timeBound 2000000 =>* ((ActionTiming . 1) invoked ) .
+search [1] in ANALYSIS-ACTIONTIMING-2 : initSystem in time 0 =>* CS:ClockedSystem such that ((CS:ClockedSystem |= (ActionTiming . 1) invoked )) .
 
 quit

@@ -59,9 +59,9 @@ omod IDENTIFIERENCODING is
                 ( IdentifierEncoding.workerZuone.m-sv.mZusv |-> [4] ),
             timers : none,
             actions :
-                < IdentifierEncoding.workerZuone.m-la.actionZuone : LogicalAction | minDelay : 0, minSpacing : 0, policy : defer, payload : [0] >
-                < IdentifierEncoding.workerZuone.m-la.actionone : LogicalAction | minDelay : 0, minSpacing : 0, policy : defer, payload : [0] >
-                < startup : LogicalAction | minDelay : 0, minSpacing : 0, policy : defer, payload : [0] >,
+                < IdentifierEncoding.workerZuone.m-la.actionZuone : LogicalAction | minDelay : 0, minSpacing : 0, policy : noMinSpacing, payload : [0] >
+                < IdentifierEncoding.workerZuone.m-la.actionone : LogicalAction | minDelay : 0, minSpacing : 0, policy : noMinSpacing, payload : [0] >
+                < startup : LogicalAction | minDelay : 0, minSpacing : 0, policy : noMinSpacing, payload : [0] >,
             reactions :
                 (reaction when (startup) --> (IdentifierEncoding.workerZuone.m-la.actionZuone ; IdentifierEncoding.workerZuone.m-la.actionone) do {
                     (IdentifierEncoding.workerZuone.m-sv.aZub := (IdentifierEncoding.workerZuone.m-sv.aZub + [1])) ;
@@ -88,9 +88,9 @@ omod IDENTIFIERENCODING is
                 ( IdentifierEncoding.workerone.m-sv.mZusv |-> [4] ),
             timers : none,
             actions :
-                < IdentifierEncoding.workerone.m-la.actionZuone : LogicalAction | minDelay : 0, minSpacing : 0, policy : defer, payload : [0] >
-                < IdentifierEncoding.workerone.m-la.actionone : LogicalAction | minDelay : 0, minSpacing : 0, policy : defer, payload : [0] >
-                < startup : LogicalAction | minDelay : 0, minSpacing : 0, policy : defer, payload : [0] >,
+                < IdentifierEncoding.workerone.m-la.actionZuone : LogicalAction | minDelay : 0, minSpacing : 0, policy : noMinSpacing, payload : [0] >
+                < IdentifierEncoding.workerone.m-la.actionone : LogicalAction | minDelay : 0, minSpacing : 0, policy : noMinSpacing, payload : [0] >
+                < startup : LogicalAction | minDelay : 0, minSpacing : 0, policy : noMinSpacing, payload : [0] >,
             reactions :
                 (reaction when (startup) --> (IdentifierEncoding.workerone.m-la.actionZuone ; IdentifierEncoding.workerone.m-la.actionone) do {
                     (IdentifierEncoding.workerone.m-sv.aZub := (IdentifierEncoding.workerone.m-sv.aZub + [1])) ;
@@ -117,9 +117,9 @@ omod IDENTIFIERENCODING is
                 ( IdentifierEncoding.workerZZuone.m-sv.mZusv |-> [4] ),
             timers : none,
             actions :
-                < IdentifierEncoding.workerZZuone.m-la.actionZuone : LogicalAction | minDelay : 0, minSpacing : 0, policy : defer, payload : [0] >
-                < IdentifierEncoding.workerZZuone.m-la.actionone : LogicalAction | minDelay : 0, minSpacing : 0, policy : defer, payload : [0] >
-                < startup : LogicalAction | minDelay : 0, minSpacing : 0, policy : defer, payload : [0] >,
+                < IdentifierEncoding.workerZZuone.m-la.actionZuone : LogicalAction | minDelay : 0, minSpacing : 0, policy : noMinSpacing, payload : [0] >
+                < IdentifierEncoding.workerZZuone.m-la.actionone : LogicalAction | minDelay : 0, minSpacing : 0, policy : noMinSpacing, payload : [0] >
+                < startup : LogicalAction | minDelay : 0, minSpacing : 0, policy : noMinSpacing, payload : [0] >,
             reactions :
                 (reaction when (startup) --> (IdentifierEncoding.workerZZuone.m-la.actionZuone ; IdentifierEncoding.workerZZuone.m-la.actionone) do {
                     (IdentifierEncoding.workerZZuone.m-sv.aZub := (IdentifierEncoding.workerZZuone.m-sv.aZub + [1])) ;
@@ -146,9 +146,9 @@ omod IDENTIFIERENCODING is
                 ( IdentifierEncoding.mZusv.m-sv.mZusv |-> [4] ),
             timers : none,
             actions :
-                < IdentifierEncoding.mZusv.m-la.actionZuone : LogicalAction | minDelay : 0, minSpacing : 0, policy : defer, payload : [0] >
-                < IdentifierEncoding.mZusv.m-la.actionone : LogicalAction | minDelay : 0, minSpacing : 0, policy : defer, payload : [0] >
-                < startup : LogicalAction | minDelay : 0, minSpacing : 0, policy : defer, payload : [0] >,
+                < IdentifierEncoding.mZusv.m-la.actionZuone : LogicalAction | minDelay : 0, minSpacing : 0, policy : noMinSpacing, payload : [0] >
+                < IdentifierEncoding.mZusv.m-la.actionone : LogicalAction | minDelay : 0, minSpacing : 0, policy : noMinSpacing, payload : [0] >
+                < startup : LogicalAction | minDelay : 0, minSpacing : 0, policy : noMinSpacing, payload : [0] >,
             reactions :
                 (reaction when (startup) --> (IdentifierEncoding.mZusv.m-la.actionZuone ; IdentifierEncoding.mZusv.m-la.actionone) do {
                     (IdentifierEncoding.mZusv.m-sv.aZub := (IdentifierEncoding.mZusv.m-sv.aZub + [1])) ;
@@ -170,7 +170,7 @@ endom
 
 omod TEST-IDENTIFIERENCODING is
     including IDENTIFIERENCODING .
-    including DYNAMICS-WITHOUT-TICK .
+    including DYNAMICS-FUNCTIONS .
 
     ops env queue rxns : -> Oid [ctor] .
 
@@ -183,36 +183,42 @@ omod TEST-IDENTIFIERENCODING is
              >
             addReactionIndices(init)
             < queue : EventQueue | queue :
-            addStartup(startup, init, empty) >
+            addStartup(startup, init, empty), pastActions : empty >
             < rxns : Invoked | reactions : none >
             [physicalTime: 0]
             [numberProcessors: 1]} .
 endom
 
-omod ANALYSIS-IDENTIFIERENCODING is
+omod MODELCHECKER-IDENTIFIERENCODING-1 is
     including TEST-IDENTIFIERENCODING .
-    including LF-PROP-EXT .
-    including LF-SEARCH-COMMAND .
+    including ANALYZE-TIMEBOUNDED-LOGICALTIME .
+    eq timeBound = 1 .
 endom
 
-omod MODELCHECKER-IDENTIFIERENCODING is
+red in MODELCHECKER-IDENTIFIERENCODING-1 : modelCheck(initSystem in time 0 , ([] (( (@ IdentifierEncoding.workerZuone.m-sv.aZub in IdentifierEncoding.workerZuone) >= @ [0] ))) ) .
+
+omod MODELCHECKER-IDENTIFIERENCODING-2 is
     including TEST-IDENTIFIERENCODING .
-    including LF-OUTPUT-COUNTEREXAMPLE .
-    including LF-PROP-EXT .
-    including MODEL-CHECKER .
+    including ANALYZE-TIMEBOUNDED-LOGICALTIME .
+    eq timeBound = 1 .
 endom
 
-omod SIMULATION-IDENTIFIERENCODING is
+red in MODELCHECKER-IDENTIFIERENCODING-2 : modelCheck(initSystem in time 0 , ([] (( (@ IdentifierEncoding.workerone.m-sv.ab in IdentifierEncoding.workerone) >= @ [0] ))) ) .
+
+omod MODELCHECKER-IDENTIFIERENCODING-3 is
     including TEST-IDENTIFIERENCODING .
-    including TIMED-SIMULATION-DYNAMICS .
+    including ANALYZE-TIMEBOUNDED-LOGICALTIME .
+    eq timeBound = 1 .
 endom
 
-red in MODELCHECKER-IDENTIFIERENCODING : modelCheck(initSystem timeBound 1 , ([] (( (@ IdentifierEncoding.workerZuone.m-sv.aZub in IdentifierEncoding.workerZuone) >= @ [0] ))) ) .
+red in MODELCHECKER-IDENTIFIERENCODING-3 : modelCheck(initSystem in time 0 , ([] (( (@ IdentifierEncoding.workerZZuone.m-sv.aZZub in IdentifierEncoding.workerZZuone) >= @ [0] ))) ) .
 
-red in MODELCHECKER-IDENTIFIERENCODING : modelCheck(initSystem timeBound 1 , ([] (( (@ IdentifierEncoding.workerone.m-sv.ab in IdentifierEncoding.workerone) >= @ [0] ))) ) .
+omod MODELCHECKER-IDENTIFIERENCODING-4 is
+    including TEST-IDENTIFIERENCODING .
+    including ANALYZE-TIMEBOUNDED-LOGICALTIME .
+    eq timeBound = 1 .
+endom
 
-red in MODELCHECKER-IDENTIFIERENCODING : modelCheck(initSystem timeBound 1 , ([] (( (@ IdentifierEncoding.workerZZuone.m-sv.aZZub in IdentifierEncoding.workerZZuone) >= @ [0] ))) ) .
-
-red in MODELCHECKER-IDENTIFIERENCODING : modelCheck(initSystem timeBound 1 , ([] (( (@ IdentifierEncoding.mZusv.m-sv.mZusv in IdentifierEncoding.mZusv) >= @ [0] ))) ) .
+red in MODELCHECKER-IDENTIFIERENCODING-4 : modelCheck(initSystem in time 0 , ([] (( (@ IdentifierEncoding.mZusv.m-sv.mZusv in IdentifierEncoding.mZusv) >= @ [0] ))) ) .
 
 quit

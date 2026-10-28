@@ -9,17 +9,17 @@ omod REMAININGTIME is
     op RemainingTime.m-sv.ticks : -> RVarId [ctor] .
     op RemainingTime.m-t.tick : -> TimerId [ctor] .
     op init : -> Configuration .
-    
-    eq init = 
+
+    eq init =
         < RemainingTime : Reactor |
             inports : none,
             outports : none,
-            state : 
+            state :
                 ( RemainingTime.m-sv.ticks |-> [0] ),
-            timers : 
+            timers :
                 < RemainingTime.m-t.tick : Timer | offset : 0, period : 1000000 >,
             actions : none,
-            reactions : 
+            reactions :
                 (reaction when (RemainingTime.m-t.tick) do {
                     (RemainingTime.m-sv.ticks := (RemainingTime.m-sv.ticks + [1]))
                 })
@@ -29,7 +29,7 @@ endom
 
 omod TEST-REMAININGTIME is
     including REMAININGTIME .
-    including DYNAMICS-WITHOUT-TICK .
+    including DYNAMICS-FUNCTIONS .
 
     ops env queue rxns : -> Oid [ctor] .
 
@@ -39,39 +39,49 @@ omod TEST-REMAININGTIME is
     eq initSystem =
         { < env : Environment |
             physicalActions : none
-             > 
+             >
             addReactionIndices(init)
-            < queue : EventQueue | queue : 
-            addInitialTimers(init, empty) >
+            < queue : EventQueue | queue :
+            addInitialTimers(init, empty), pastActions : empty >
             < rxns : Invoked | reactions : none >
             [physicalTime: 0]
             [numberProcessors: 1]} .
 endom
 
-omod ANALYSIS-REMAININGTIME is
+omod ANALYSIS-REMAININGTIME-1 is
     including TEST-REMAININGTIME .
-    including LF-PROP-EXT .
-    including LF-SEARCH-COMMAND .
+    including ANALYZE-TIMEBOUNDED-LOGICALTIME .
+    eq timeBound = 2000000 .
+    eq { C:Configuration } in time T:Time |= remainingTime R:TimeInf = ((timeBound monus T:Time) == R:TimeInf) .
 endom
 
-omod MODELCHECKER-REMAININGTIME is
+search [1] in ANALYSIS-REMAININGTIME-1 : initSystem in time 0 =>* CS:ClockedSystem such that ((CS:ClockedSystem |= remainingTime 1000000)) .
+
+omod ANALYSIS-REMAININGTIME-2 is
     including TEST-REMAININGTIME .
-    including LF-OUTPUT-COUNTEREXAMPLE .
-    including LF-PROP-EXT .
-    including MODEL-CHECKER .
+    including ANALYZE-TIMEBOUNDED-LOGICALTIME .
+    eq timeBound = 2000000 .
+    eq { C:Configuration } in time T:Time |= remainingTime R:TimeInf = ((timeBound monus T:Time) == R:TimeInf) .
 endom
 
-omod SIMULATION-REMAININGTIME is
+search [1] in ANALYSIS-REMAININGTIME-2 : initSystem in time 0 =>* CS:ClockedSystem such that ((CS:ClockedSystem |= remainingTime 1000000)) .
+
+omod MODELCHECKER-REMAININGTIME-3 is
     including TEST-REMAININGTIME .
-    including TIMED-SIMULATION-DYNAMICS .
+    including ANALYZE-TIMEBOUNDED-LOGICALTIME .
+    eq timeBound = 2000000 .
+    eq { C:Configuration } in time T:Time |= remainingTime R:TimeInf = ((timeBound monus T:Time) == R:TimeInf) .
 endom
 
-red in ANALYSIS-REMAININGTIME : search in 'ANALYSIS-REMAININGTIME : initSystem timeBound 2000000 =>* (remainingTime 1000000) .
+red in MODELCHECKER-REMAININGTIME-3 : modelCheck(initSystem in time 0 , ([] (~ (remainingTime 1))) ) .
 
-red in ANALYSIS-REMAININGTIME : search in 'ANALYSIS-REMAININGTIME : initSystem timeBound 2000000 =>* (remainingTime 1000000) .
+omod MODELCHECKER-REMAININGTIME-4 is
+    including TEST-REMAININGTIME .
+    including ANALYZE-TIMEBOUNDED-LOGICALTIME .
+    eq timeBound = 2000000 .
+    eq { C:Configuration } in time T:Time |= remainingTime R:TimeInf = ((timeBound monus T:Time) == R:TimeInf) .
+endom
 
-red in MODELCHECKER-REMAININGTIME : modelCheck(initSystem timeBound 2000000 , ([] (~ (remainingTime 1))) ) .
-
-red in MODELCHECKER-REMAININGTIME : modelCheck(initSystem timeBound 2000000 , (<> (remainingTime 0)) ) .
+red in MODELCHECKER-REMAININGTIME-4 : modelCheck(initSystem in time 0 , (<> (remainingTime 0)) ) .
 
 quit

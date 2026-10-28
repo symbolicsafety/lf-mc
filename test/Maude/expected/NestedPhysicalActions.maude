@@ -40,7 +40,7 @@ omod NESTEDPHYSICALACTIONS is
                 ( NestedPhysicalActions.left.sensor.m-sv.last |-> [0] ),
             timers : none,
             actions :
-                < NestedPhysicalActions.left.sensor.m-pa.sample : PhysicalAction | minDelay : 0, minSpacing : 0, policy : defer, payload : [0] >,
+                < NestedPhysicalActions.left.sensor.m-pa.sample : PhysicalAction | minDelay : 0, minSpacing : 0, policy : noMinSpacing, payload : [0] >,
             reactions :
                 (reaction when (NestedPhysicalActions.left.sensor.m-pa.sample) do {
                     (NestedPhysicalActions.left.sensor.m-sv.last := NestedPhysicalActions.left.sensor.m-pa.sample)
@@ -61,7 +61,7 @@ omod NESTEDPHYSICALACTIONS is
                 ( NestedPhysicalActions.right.sensor.m-sv.last |-> [0] ),
             timers : none,
             actions :
-                < NestedPhysicalActions.right.sensor.m-pa.sample : PhysicalAction | minDelay : 0, minSpacing : 0, policy : defer, payload : [0] >,
+                < NestedPhysicalActions.right.sensor.m-pa.sample : PhysicalAction | minDelay : 0, minSpacing : 0, policy : noMinSpacing, payload : [0] >,
             reactions :
                 (reaction when (NestedPhysicalActions.right.sensor.m-pa.sample) do {
                     (NestedPhysicalActions.right.sensor.m-sv.last := NestedPhysicalActions.right.sensor.m-pa.sample)
@@ -72,7 +72,7 @@ endom
 
 omod TEST-NESTEDPHYSICALACTIONS is
     including NESTEDPHYSICALACTIONS .
-    including DYNAMICS-WITHOUT-TICK .
+    including DYNAMICS-FUNCTIONS .
 
     ops env queue rxns : -> Oid [ctor] .
 
@@ -87,32 +87,26 @@ omod TEST-NESTEDPHYSICALACTIONS is
              >
             addReactionIndices(init)
             < queue : EventQueue | queue :
-            empty >
+            empty, pastActions : empty >
             < rxns : Invoked | reactions : none >
             [physicalTime: 0]
             [numberProcessors: 1]} .
 endom
 
-omod ANALYSIS-NESTEDPHYSICALACTIONS is
+omod MODELCHECKER-NESTEDPHYSICALACTIONS-1 is
     including TEST-NESTEDPHYSICALACTIONS .
-    including LF-PROP-EXT .
-    including LF-SEARCH-COMMAND .
+    including ANALYZE-TIMEBOUNDED-LOGICALTIME .
+    eq timeBound = 2000000 .
 endom
 
-omod MODELCHECKER-NESTEDPHYSICALACTIONS is
+red in MODELCHECKER-NESTEDPHYSICALACTIONS-1 : modelCheck(initSystem in time 0 , ([] (( (@ NestedPhysicalActions.left.sensor.m-sv.last in NestedPhysicalActions.left.sensor) >= @ [0] ))) ) .
+
+omod MODELCHECKER-NESTEDPHYSICALACTIONS-2 is
     including TEST-NESTEDPHYSICALACTIONS .
-    including LF-OUTPUT-COUNTEREXAMPLE .
-    including LF-PROP-EXT .
-    including MODEL-CHECKER .
+    including ANALYZE-TIMEBOUNDED-LOGICALTIME .
+    eq timeBound = 2000000 .
 endom
 
-omod SIMULATION-NESTEDPHYSICALACTIONS is
-    including TEST-NESTEDPHYSICALACTIONS .
-    including TIMED-SIMULATION-DYNAMICS .
-endom
-
-red in MODELCHECKER-NESTEDPHYSICALACTIONS : modelCheck(initSystem timeBound 2000000 , ([] (( (@ NestedPhysicalActions.left.sensor.m-sv.last in NestedPhysicalActions.left.sensor) >= @ [0] ))) ) .
-
-red in MODELCHECKER-NESTEDPHYSICALACTIONS : modelCheck(initSystem timeBound 2000000 , ([] (( (@ NestedPhysicalActions.right.sensor.m-sv.last in NestedPhysicalActions.right.sensor) >= @ [0] ))) ) .
+red in MODELCHECKER-NESTEDPHYSICALACTIONS-2 : modelCheck(initSystem in time 0 , ([] (( (@ NestedPhysicalActions.right.sensor.m-sv.last in NestedPhysicalActions.right.sensor) >= @ [0] ))) ) .
 
 quit

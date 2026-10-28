@@ -74,6 +74,7 @@ public final class MaudeTiming {
     String bound = AttributeUtils.getAttributeParameter(attribute, "timeBound");
     if (bound != null) timeBound(bound);
     if (!attribute.getAttrName().equals("maude")) return;
+    MaudeSemantics.from(attribute);
     for (Attribute earlier : AttributeUtils.getAttributes(attribute.eContainer())) {
       if (earlier == attribute) break;
       if (!earlier.getAttrName().equals("maude")) continue;

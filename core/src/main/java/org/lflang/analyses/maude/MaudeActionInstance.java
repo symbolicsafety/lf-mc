@@ -35,7 +35,10 @@ public class MaudeActionInstance {
       this.minSpacing = 0;
     }
 
-    this.policy = lfAction.getPolicy() == null ? "defer" : lfAction.getPolicy();
+    this.policy =
+        lfAction.getMinSpacing() == null
+            ? "noMinSpacing"
+            : lfAction.getPolicy() == null ? "defer" : lfAction.getPolicy();
 
     if (lfAction.getDefinition().getType() != null) {
       if (lfAction.getDefinition().getType().getId().equals("bool")) {
@@ -60,7 +63,7 @@ public class MaudeActionInstance {
     this.name = MaudeIdentifiers.startup();
     this.minDelay = 0;
     this.minSpacing = 0;
-    this.policy = "defer";
+    this.policy = "noMinSpacing";
     this.type = MaudeTypes.MaudeActionType.RActionId;
     this.payload = Long.valueOf(0);
   }

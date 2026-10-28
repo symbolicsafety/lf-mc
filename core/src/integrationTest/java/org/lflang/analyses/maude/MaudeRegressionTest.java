@@ -96,6 +96,40 @@ class MaudeRegressionTest {
   }
 
   @Test
+  void selectsSemanticsPerAnalysisAndOmitsUnusedModules() throws IOException {
+    Path source = Files.createDirectories(tempDir.resolve("src")).resolve("Semantics.lf");
+    Files.writeString(
+        source,
+        """
+        target C
+        @maude(analysis = "simulation", rewrites = 10)
+        @maude(analysis = "simulation", semantics = "smallstep", rewrites = 10)
+        @maude(analysis = "reachability", semantics = "logicaltime", timeBound = 1 nsec,
+               goal = "count in Semantics == 1 /\\ ~(count in Semantics == 0)")
+        @maude(analysis = "ltl", semantics = "smallstep", timeBound = 2 nsec,
+               goal = "<> (count in Semantics == 1)")
+        main reactor Semantics {
+          state count: int = 0
+          reaction(startup) {= self->count = 1; =}
+        }
+        """);
+    String generated = Files.readString(generateModel(source));
+    assertTrue(generated.contains("including ANALYZE-SIMULATION-LOGICALTIME ."));
+    assertTrue(generated.contains("including ANALYZE-SIMULATION-SMALLSTEP ."));
+    assertTrue(generated.contains("including ANALYZE-TIMEBOUNDED-LOGICALTIME ."));
+    assertTrue(generated.contains("including ANALYZE-TIMEBOUNDED-SMALLSTEP ."));
+    assertTrue(generated.contains("eq timeBound = 1 ."));
+    assertTrue(generated.contains("eq timeBound = 2 ."));
+    assertTrue(generated.contains("search [1] in ANALYSIS-SEMANTICS-3 : initSystem in time 0"));
+    assertTrue(
+        generated.contains("red in MODELCHECKER-SEMANTICS-4 : modelCheck(initSystem in time 0"));
+    assertFalse(generated.contains("including DYNAMICS-WITHOUT-TICK"));
+    assertFalse(generated.contains("including LF-SEARCH-COMMAND"));
+    assertFalse(generated.contains("including LF-OUTPUT-COUNTEREXAMPLE"));
+    assertEquals(6, generated.lines().filter(line -> line.startsWith("omod ")).count());
+  }
+
+  @Test
   void generatesRewriteLimitedAndTimeBoundedSimulationsTogether() throws IOException {
     Path source = Files.createDirectories(tempDir.resolve("src")).resolve("SimulationLimits.lf");
     Files.writeString(
@@ -110,12 +144,56 @@ class MaudeRegressionTest {
         }
         """);
     String generated = Files.readString(generateModel(source));
-    assertTrue(generated.contains("including SIMULATION-DYNAMICS ."));
-    assertTrue(generated.contains("including TIMED-SIMULATION-DYNAMICS ."));
-    assertTrue(generated.contains("rew [10] in SIMULATION-STEPS-SIMULATIONLIMITS : initSystem ."));
+    assertEquals(
+        2,
+        generated
+            .lines()
+            .filter(line -> line.contains("including ANALYZE-SIMULATION-LOGICALTIME ."))
+            .count());
     assertTrue(
-        generated.contains("rew [3] in SIMULATION-SIMULATIONLIMITS : initSystem timeBound 2 ."));
+        generated.contains("rew [10] in SIMULATION-SIMULATIONLIMITS-1 : initSystem in time 0 ."));
+    assertTrue(
+        generated.contains("rew [3] in SIMULATION-SIMULATIONLIMITS-2 : initSystem in time 0 ."));
+    assertTrue(generated.contains("eq timeBound = 2 ."));
+    assertFalse(generated.contains("including ANALYZE-TIMEBOUNDED"));
     assertFalse(generated.contains("timeBound INF"));
+  }
+
+  @Test
+  void emitsPoliciesBasedOnWhetherMinimumSpacingIsDeclared() throws IOException {
+    Path source = Files.createDirectories(tempDir.resolve("src")).resolve("ActionSpacing.lf");
+    Files.writeString(
+        source,
+        """
+        target C
+        @maude(analysis = "simulation", rewrites = 1)
+        main reactor ActionSpacing {
+          logical action omitted: int
+          logical action delayed(1 nsec): int
+          logical action zero(0, 0): int
+          logical action spaced(0, 2 nsec): int
+          logical action dropping(0, 0, "drop"): int
+          logical action replacing(0, 3 nsec, "replace"): int
+          reaction(startup) {==}
+        }
+        """);
+    String generated = Files.readString(generateModel(source));
+    for (String name : List.of("omitted", "delayed")) {
+      assertTrue(
+          generated.contains(
+              "ActionSpacing.m-la."
+                  + name
+                  + " : LogicalAction | minDelay : "
+                  + (name.equals("delayed") ? 1 : 0)
+                  + ", minSpacing : 0, policy : noMinSpacing"));
+    }
+    assertTrue(generated.contains("minSpacing : 0, policy : defer"));
+    assertTrue(generated.contains("minSpacing : 2, policy : defer"));
+    assertTrue(generated.contains("minSpacing : 0, policy : drop"));
+    assertTrue(generated.contains("minSpacing : 3, policy : replace"));
+    assertTrue(
+        generated.contains(
+            "startup : LogicalAction | minDelay : 0, minSpacing : 0, policy : noMinSpacing"));
   }
 
   @Test
@@ -242,6 +320,64 @@ class MaudeRegressionTest {
   }
 
   @Test
+  void translatesCommentOnlyDeadlineBodiesAsSkip() throws IOException {
+    Path source = Files.createDirectories(tempDir.resolve("src")).resolve("EmptyDeadline.lf");
+    Files.writeString(
+        source,
+        """
+        target C
+        @maude(analysis = "simulation", rewrites = 1)
+        main reactor EmptyDeadline {
+          reaction(startup) {= /* No work. */ =}
+            deadline(1 nsec) {= // No recovery needed.
+            =}
+        }
+        """);
+    String generated = Files.readString(generateModel(source)).replaceAll("\\s+", " ");
+    assertTrue(generated.contains("do { skip } deadline 1 { skip })"), generated);
+  }
+
+  @Test
+  void declaredDeadlinesDispatchAgainstBackend() throws Exception {
+    Path maude = requiredEnvironmentFile("MAUDE_BASE", "maude", true);
+    Path lfMain = requiredEnvironmentFile("LF_MAUDE_BASE", "lf-main-concrete.maude", false);
+    String generated =
+        Files.readString(generateModel(Path.of("test/Maude/generation-only/src/TwoTimelines.lf")));
+
+    // Exercise the generated reaction declarations independently of the backend's
+    // analysis modules, whose names and execution strategies vary between versions.
+    String representation = generated.substring(0, generated.indexOf("endom") + "endom".length());
+    Path model = tempDir.resolve("DeadlineDispatch.maude");
+    Files.writeString(
+        model,
+        representation
+            + """
+
+omod DEADLINE-DISPATCH is
+  including TWOTIMELINES .
+  including EXECUTE-STEP .
+  op observedResult : ReactorOutputsFutureevents -> Value .
+  eq observedResult(result(
+    < TwoTimelines : Reactor |
+      state : (TwoTimelines.m-sv.result |-> V:Value) ; RS:ReactorState >,
+    E:Events, Q:EQueue, B:BoolValue)) = V:Value .
+  op run : Configuration Time Time -> Value .
+  eq run(R:Object, LT:Time, PT:Time) = observedResult(
+    executeReaction(R:Object, 2, empty, empty, empty, LT:Time, PT:Time)) .
+endom
+
+--- Logical time is 10; the declared relative deadline is 1.
+red in DEADLINE-DISPATCH : run(addReactionIndices(init), 10, 10) == [1] .
+red in DEADLINE-DISPATCH : run(addReactionIndices(init), 10, 11) == [1] .
+red in DEADLINE-DISPATCH : run(addReactionIndices(init), 10, 12) == [2] .
+quit
+""");
+    String output = executeMaude(maude, lfMain, model);
+    assertEquals(
+        3, output.lines().filter(line -> line.equals("result Bool: true")).count(), output);
+  }
+
+  @Test
   void rejectsZeroAndOverflowingDeclaredDeadlines() throws IOException {
     Path source = Files.createDirectories(tempDir.resolve("src")).resolve("InvalidDeadline.lf");
     for (String delay : List.of("0", "2147483647 weeks")) {
@@ -321,22 +457,7 @@ class MaudeRegressionTest {
 
     for (Path golden : filesWithExtension(EXPECTED_DIR, ".maude")) {
       String model = Files.readString(golden);
-
-      Process process =
-          new ProcessBuilder(
-                  maude.toString(), lfMain.toString(), golden.toAbsolutePath().toString())
-              .directory(EXPECTED_DIR.toFile())
-              .redirectErrorStream(true)
-              .start();
-
-      boolean completed = process.waitFor(30, TimeUnit.SECONDS);
-      if (!completed) {
-        process.destroyForcibly();
-      }
-      assertTrue(completed, () -> "Maude timed out while executing " + golden);
-
-      String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
-      assertEquals(0, process.exitValue(), () -> "Maude failed for " + golden + "\n" + output);
+      String output = executeMaude(maude, lfMain, golden);
 
       assertResultCount(
           model,
@@ -348,8 +469,8 @@ class MaudeRegressionTest {
       assertResultCount(
           model,
           output,
-          "red in ANALYSIS-",
-          line -> line.equals("result SearchOutput: trace"),
+          "search [1] in ANALYSIS-",
+          line -> line.startsWith("Solution 1 "),
           "reachability analysis",
           golden);
       assertResultCount(
@@ -359,10 +480,24 @@ class MaudeRegressionTest {
           line -> line.startsWith("result ClockedSystem:"),
           "simulation",
           golden);
-      assertFalse(
-          output.contains("Warning:") || output.contains("Error:"),
-          () -> "Maude reported a diagnostic for " + golden + "\n" + output);
     }
+  }
+
+  private static String executeMaude(Path maude, Path lfMain, Path model) throws Exception {
+    Process process =
+        new ProcessBuilder(maude.toString(), lfMain.toString(), model.toAbsolutePath().toString())
+            .directory(model.toAbsolutePath().getParent().toFile())
+            .redirectErrorStream(true)
+            .start();
+    boolean completed = process.waitFor(30, TimeUnit.SECONDS);
+    if (!completed) process.destroyForcibly();
+    assertTrue(completed, () -> "Maude timed out while executing " + model);
+    String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+    assertEquals(0, process.exitValue(), () -> "Maude failed for " + model + "\n" + output);
+    assertFalse(
+        output.contains("Warning:") || output.contains("Error:"),
+        () -> "Maude reported a diagnostic for " + model + "\n" + output);
+    return output;
   }
 
   private Path generateModel(Path source) throws IOException {
@@ -387,9 +522,9 @@ class MaudeRegressionTest {
 
     assertFalse(context.getErrorReporter().getErrorsOccurred(), "Maude generation reported errors");
     if (source.getFileName().toString().equals("ActionTiming.lf")) {
-      assertTrue(
+      assertFalse(
           reporter.warnings.stream().anyMatch(message -> message.contains("currently ignores")),
-          "Positive action minimum spacing should produce an LF-Maude warning");
+          "Minimum spacing is supported by the backend");
     }
     return context.getFileConfig().getModelGenPath().resolve(stem(source) + ".maude");
   }

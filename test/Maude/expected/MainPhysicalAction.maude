@@ -18,7 +18,7 @@ omod MAINPHYSICALACTION is
                 ( MainPhysicalAction.m-sv.last |-> [0] ),
             timers : none,
             actions :
-                < MainPhysicalAction.m-pa.sample : PhysicalAction | minDelay : 0, minSpacing : 0, policy : defer, payload : [0] >,
+                < MainPhysicalAction.m-pa.sample : PhysicalAction | minDelay : 0, minSpacing : 0, policy : noMinSpacing, payload : [0] >,
             reactions :
                 (reaction when (MainPhysicalAction.m-pa.sample) do {
                     (MainPhysicalAction.m-sv.last := MainPhysicalAction.m-pa.sample)
@@ -29,7 +29,7 @@ endom
 
 omod TEST-MAINPHYSICALACTION is
     including MAINPHYSICALACTION .
-    including DYNAMICS-WITHOUT-TICK .
+    including DYNAMICS-FUNCTIONS .
 
     ops env queue rxns : -> Oid [ctor] .
 
@@ -43,30 +43,18 @@ omod TEST-MAINPHYSICALACTION is
              >
             addReactionIndices(init)
             < queue : EventQueue | queue :
-            empty >
+            empty, pastActions : empty >
             < rxns : Invoked | reactions : none >
             [physicalTime: 0]
             [numberProcessors: 1]} .
 endom
 
-omod ANALYSIS-MAINPHYSICALACTION is
+omod ANALYSIS-MAINPHYSICALACTION-1 is
     including TEST-MAINPHYSICALACTION .
-    including LF-PROP-EXT .
-    including LF-SEARCH-COMMAND .
+    including ANALYZE-TIMEBOUNDED-LOGICALTIME .
+    eq timeBound = 2000000 .
 endom
 
-omod MODELCHECKER-MAINPHYSICALACTION is
-    including TEST-MAINPHYSICALACTION .
-    including LF-OUTPUT-COUNTEREXAMPLE .
-    including LF-PROP-EXT .
-    including MODEL-CHECKER .
-endom
-
-omod SIMULATION-MAINPHYSICALACTION is
-    including TEST-MAINPHYSICALACTION .
-    including TIMED-SIMULATION-DYNAMICS .
-endom
-
-red in ANALYSIS-MAINPHYSICALACTION : search in 'ANALYSIS-MAINPHYSICALACTION : initSystem timeBound 2000000 =>* (( (@ MainPhysicalAction.m-sv.last in MainPhysicalAction) === @ [1] )) .
+search [1] in ANALYSIS-MAINPHYSICALACTION-1 : initSystem in time 0 =>* CS:ClockedSystem such that ((CS:ClockedSystem |= ( (@ MainPhysicalAction.m-sv.last in MainPhysicalAction) === @ [1] ))) .
 
 quit

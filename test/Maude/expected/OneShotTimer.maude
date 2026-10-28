@@ -29,7 +29,7 @@ endom
 
 omod TEST-ONESHOTTIMER is
     including ONESHOTTIMER .
-    including DYNAMICS-WITHOUT-TICK .
+    including DYNAMICS-FUNCTIONS .
 
     ops env queue rxns : -> Oid [ctor] .
 
@@ -42,32 +42,26 @@ omod TEST-ONESHOTTIMER is
              >
             addReactionIndices(init)
             < queue : EventQueue | queue :
-            addInitialTimers(init, empty) >
+            addInitialTimers(init, empty), pastActions : empty >
             < rxns : Invoked | reactions : none >
             [physicalTime: 0]
             [numberProcessors: 1]} .
 endom
 
-omod ANALYSIS-ONESHOTTIMER is
+omod MODELCHECKER-ONESHOTTIMER-1 is
     including TEST-ONESHOTTIMER .
-    including LF-PROP-EXT .
-    including LF-SEARCH-COMMAND .
+    including ANALYZE-TIMEBOUNDED-LOGICALTIME .
+    eq timeBound = 2000000 .
 endom
 
-omod MODELCHECKER-ONESHOTTIMER is
+red in MODELCHECKER-ONESHOTTIMER-1 : modelCheck(initSystem in time 0 , (<> (( (@ OneShotTimer.m-sv.count in OneShotTimer) === @ [1] ))) ) .
+
+omod MODELCHECKER-ONESHOTTIMER-2 is
     including TEST-ONESHOTTIMER .
-    including LF-OUTPUT-COUNTEREXAMPLE .
-    including LF-PROP-EXT .
-    including MODEL-CHECKER .
+    including ANALYZE-TIMEBOUNDED-LOGICALTIME .
+    eq timeBound = 2000000 .
 endom
 
-omod SIMULATION-ONESHOTTIMER is
-    including TEST-ONESHOTTIMER .
-    including TIMED-SIMULATION-DYNAMICS .
-endom
-
-red in MODELCHECKER-ONESHOTTIMER : modelCheck(initSystem timeBound 2000000 , (<> (( (@ OneShotTimer.m-sv.count in OneShotTimer) === @ [1] ))) ) .
-
-red in MODELCHECKER-ONESHOTTIMER : modelCheck(initSystem timeBound 2000000 , ([] (( (@ OneShotTimer.m-sv.count in OneShotTimer) <= @ [1] ))) ) .
+red in MODELCHECKER-ONESHOTTIMER-2 : modelCheck(initSystem in time 0 , ([] (( (@ OneShotTimer.m-sv.count in OneShotTimer) <= @ [1] ))) ) .
 
 quit

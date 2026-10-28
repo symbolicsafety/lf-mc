@@ -20,7 +20,7 @@ omod MAINREACTORCOMPONENTS is
             timers :
                 < MainReactorComponents.m-t.tick : Timer | offset : 0, period : 1000000 >,
             actions :
-                < MainReactorComponents.m-la.step : LogicalAction | minDelay : 0, minSpacing : 0, policy : defer, payload : [0] >,
+                < MainReactorComponents.m-la.step : LogicalAction | minDelay : 0, minSpacing : 0, policy : noMinSpacing, payload : [0] >,
             reactions :
                 (reaction when (MainReactorComponents.m-t.tick) --> (MainReactorComponents.m-la.step) do {
                     schedule(MainReactorComponents.m-la.step, [1000000], (MainReactorComponents.m-sv.count + [1]))
@@ -34,7 +34,7 @@ endom
 
 omod TEST-MAINREACTORCOMPONENTS is
     including MAINREACTORCOMPONENTS .
-    including DYNAMICS-WITHOUT-TICK .
+    including DYNAMICS-FUNCTIONS .
 
     ops env queue rxns : -> Oid [ctor] .
 
@@ -47,34 +47,35 @@ omod TEST-MAINREACTORCOMPONENTS is
              >
             addReactionIndices(init)
             < queue : EventQueue | queue :
-            addInitialTimers(init, empty) >
+            addInitialTimers(init, empty), pastActions : empty >
             < rxns : Invoked | reactions : none >
             [physicalTime: 0]
             [numberProcessors: 1]} .
 endom
 
-omod ANALYSIS-MAINREACTORCOMPONENTS is
+omod MODELCHECKER-MAINREACTORCOMPONENTS-1 is
     including TEST-MAINREACTORCOMPONENTS .
-    including LF-PROP-EXT .
-    including LF-SEARCH-COMMAND .
+    including ANALYZE-TIMEBOUNDED-LOGICALTIME .
+    eq timeBound = 3000000 .
 endom
 
-omod MODELCHECKER-MAINREACTORCOMPONENTS is
+red in MODELCHECKER-MAINREACTORCOMPONENTS-1 : modelCheck(initSystem in time 0 , (<> (( (@ MainReactorComponents.m-sv.count in MainReactorComponents) === @ [2] ))) ) .
+
+omod ANALYSIS-MAINREACTORCOMPONENTS-2 is
     including TEST-MAINREACTORCOMPONENTS .
-    including LF-OUTPUT-COUNTEREXAMPLE .
-    including LF-PROP-EXT .
-    including MODEL-CHECKER .
+    including ANALYZE-TIMEBOUNDED-LOGICALTIME .
+    eq timeBound = 3000000 .
 endom
 
-omod SIMULATION-MAINREACTORCOMPONENTS is
+search [1] in ANALYSIS-MAINREACTORCOMPONENTS-2 : initSystem in time 0 =>* CS:ClockedSystem such that ((CS:ClockedSystem |= ( (@ MainReactorComponents.m-sv.count in MainReactorComponents) === @ [2] ))) .
+
+omod SIMULATION-MAINREACTORCOMPONENTS-3 is
     including TEST-MAINREACTORCOMPONENTS .
-    including TIMED-SIMULATION-DYNAMICS .
+    including ANALYZE-SIMULATION-LOGICALTIME .
+    op timeBound : -> Time .
+    eq timeBound = 3000000 .
 endom
 
-red in MODELCHECKER-MAINREACTORCOMPONENTS : modelCheck(initSystem timeBound 3000000 , (<> (( (@ MainReactorComponents.m-sv.count in MainReactorComponents) === @ [2] ))) ) .
-
-red in ANALYSIS-MAINREACTORCOMPONENTS : search in 'ANALYSIS-MAINREACTORCOMPONENTS : initSystem timeBound 3000000 =>* (( (@ MainReactorComponents.m-sv.count in MainReactorComponents) === @ [2] )) .
-
-rew [6] in SIMULATION-MAINREACTORCOMPONENTS : initSystem timeBound 3000000 .
+rew [6] in SIMULATION-MAINREACTORCOMPONENTS-3 : initSystem in time 0 .
 
 quit

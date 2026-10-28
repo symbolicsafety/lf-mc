@@ -55,7 +55,7 @@ omod NESTEDHIERARCHY is
             timers :
                 < NestedHierarchy.left.leaf.m-t.tick : Timer | offset : 0, period : 1000000 >,
             actions :
-                < NestedHierarchy.left.leaf.m-la.step : LogicalAction | minDelay : 0, minSpacing : 0, policy : defer, payload : [0] >,
+                < NestedHierarchy.left.leaf.m-la.step : LogicalAction | minDelay : 0, minSpacing : 0, policy : noMinSpacing, payload : [0] >,
             reactions :
                 (reaction when (NestedHierarchy.left.leaf.m-t.tick) --> (NestedHierarchy.left.leaf.m-la.step) do {
                     schedule(NestedHierarchy.left.leaf.m-la.step, [0], (NestedHierarchy.left.leaf.m-sv.count + [1]))
@@ -88,7 +88,7 @@ omod NESTEDHIERARCHY is
             timers :
                 < NestedHierarchy.right.leaf.m-t.tick : Timer | offset : 0, period : 1000000 >,
             actions :
-                < NestedHierarchy.right.leaf.m-la.step : LogicalAction | minDelay : 0, minSpacing : 0, policy : defer, payload : [0] >,
+                < NestedHierarchy.right.leaf.m-la.step : LogicalAction | minDelay : 0, minSpacing : 0, policy : noMinSpacing, payload : [0] >,
             reactions :
                 (reaction when (NestedHierarchy.right.leaf.m-t.tick) --> (NestedHierarchy.right.leaf.m-la.step) do {
                     schedule(NestedHierarchy.right.leaf.m-la.step, [0], (NestedHierarchy.right.leaf.m-sv.count + [1]))
@@ -111,7 +111,7 @@ endom
 
 omod TEST-NESTEDHIERARCHY is
     including NESTEDHIERARCHY .
-    including DYNAMICS-WITHOUT-TICK .
+    including DYNAMICS-FUNCTIONS .
 
     ops env queue rxns : -> Oid [ctor] .
 
@@ -124,32 +124,26 @@ omod TEST-NESTEDHIERARCHY is
              >
             addReactionIndices(init)
             < queue : EventQueue | queue :
-            addInitialTimers(init, empty) >
+            addInitialTimers(init, empty), pastActions : empty >
             < rxns : Invoked | reactions : none >
             [physicalTime: 0]
             [numberProcessors: 1]} .
 endom
 
-omod ANALYSIS-NESTEDHIERARCHY is
+omod MODELCHECKER-NESTEDHIERARCHY-1 is
     including TEST-NESTEDHIERARCHY .
-    including LF-PROP-EXT .
-    including LF-SEARCH-COMMAND .
+    including ANALYZE-TIMEBOUNDED-LOGICALTIME .
+    eq timeBound = 2000000 .
 endom
 
-omod MODELCHECKER-NESTEDHIERARCHY is
+red in MODELCHECKER-NESTEDHIERARCHY-1 : modelCheck(initSystem in time 0 , ([] (( (@ NestedHierarchy.left.leaf.m-sv.count in NestedHierarchy.left.leaf) >= @ [0] ))) ) .
+
+omod MODELCHECKER-NESTEDHIERARCHY-2 is
     including TEST-NESTEDHIERARCHY .
-    including LF-OUTPUT-COUNTEREXAMPLE .
-    including LF-PROP-EXT .
-    including MODEL-CHECKER .
+    including ANALYZE-TIMEBOUNDED-LOGICALTIME .
+    eq timeBound = 2000000 .
 endom
 
-omod SIMULATION-NESTEDHIERARCHY is
-    including TEST-NESTEDHIERARCHY .
-    including TIMED-SIMULATION-DYNAMICS .
-endom
-
-red in MODELCHECKER-NESTEDHIERARCHY : modelCheck(initSystem timeBound 2000000 , ([] (( (@ NestedHierarchy.left.leaf.m-sv.count in NestedHierarchy.left.leaf) >= @ [0] ))) ) .
-
-red in MODELCHECKER-NESTEDHIERARCHY : modelCheck(initSystem timeBound 2000000 , ([] (( (@ NestedHierarchy.right.leaf.m-sv.count in NestedHierarchy.right.leaf) >= @ [0] ))) ) .
+red in MODELCHECKER-NESTEDHIERARCHY-2 : modelCheck(initSystem in time 0 , ([] (( (@ NestedHierarchy.right.leaf.m-sv.count in NestedHierarchy.right.leaf) >= @ [0] ))) ) .
 
 quit

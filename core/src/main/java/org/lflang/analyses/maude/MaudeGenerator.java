@@ -209,7 +209,7 @@ public class MaudeGenerator extends GeneratorBase {
     code.pr("omod TEST-" + this.main.getName().toUpperCase() + " is");
     code.indent();
     code.pr("including " + this.main.getName().toUpperCase() + " .");
-    code.pr("including DYNAMICS-WITHOUT-TICK .");
+    code.pr("including DYNAMICS-FUNCTIONS .");
     code.pr("");
     code.pr("ops env queue rxns : -> Oid [ctor] .");
     code.pr("");
@@ -313,7 +313,7 @@ public class MaudeGenerator extends GeneratorBase {
       builder.append("addStartup(startup, init, empty)");
     } else builder.append("empty");
 
-    builder.append(" >");
+    builder.append(", pastActions : empty >");
     code.pr(builder.toString());
 
     code.pr("< rxns : Invoked | reactions : none >");
@@ -486,7 +486,6 @@ public class MaudeGenerator extends GeneratorBase {
       code.pr(builder.toString());
       code.indent();
       for (var logicalAction : mReactor.logicalActions) {
-        warnIfActionSpacingIsIgnored(logicalAction);
         builder = new StringBuilder();
         builder.append(
             "< "
@@ -503,7 +502,6 @@ public class MaudeGenerator extends GeneratorBase {
         code.pr(builder.toString());
       }
       for (var physicalAction : mReactor.physicalActions) {
-        warnIfActionSpacingIsIgnored(physicalAction);
         builder = new StringBuilder();
         builder.append(
             "< "
@@ -520,19 +518,6 @@ public class MaudeGenerator extends GeneratorBase {
         code.pr(builder.toString());
       }
       code.unindent();
-    }
-  }
-
-  private void warnIfActionSpacingIsIgnored(MaudeActionInstance action) {
-    if (action.getLfAction() != null && action.minSpacing > 0) {
-      messageReporter
-          .at(action.getLfAction().getDefinition())
-          .warning(
-              "LF-Maude currently ignores minimum spacing and spacing violation policy for "
-                  + "action '"
-                  + action.getLfAction().getFullName()
-                  + "'. The generated model retains both values, but verification may not "
-                  + "match LF runtime behavior.");
     }
   }
 
@@ -669,51 +654,8 @@ public class MaudeGenerator extends GeneratorBase {
   }
 
   protected void generateAnalysis() {
-    code.pr("omod ANALYSIS-" + this.main.getName().toUpperCase() + " is");
-    code.indent();
-    code.pr("including TEST-" + this.main.getName().toUpperCase() + " .");
-    code.pr("including LF-PROP-EXT .");
-    code.pr("including LF-SEARCH-COMMAND .");
-    code.unindent();
-    code.pr("endom");
-    code.pr("");
-
-    code.pr("omod MODELCHECKER-" + this.main.getName().toUpperCase() + " is");
-    code.indent();
-    code.pr("including TEST-" + this.main.getName().toUpperCase() + " .");
-    code.pr("including LF-OUTPUT-COUNTEREXAMPLE .");
-    code.pr("including LF-PROP-EXT .");
-    code.pr("including MODEL-CHECKER .");
-    code.unindent();
-    code.pr("endom");
-    code.pr("");
-
-    code.pr("omod SIMULATION-" + this.main.getName().toUpperCase() + " is");
-    code.indent();
-    code.pr("including TEST-" + this.main.getName().toUpperCase() + " .");
-    code.pr("including TIMED-SIMULATION-DYNAMICS .");
-    code.unindent();
-    code.pr("endom");
-    code.pr("");
-
     String maudeVerbose = context.getArgs().maudeVerbose();
-
-    if (maudeProperties.stream()
-        .anyMatch(
-            prop ->
-                getParam(prop, "analysis")
-                        .map(value -> StringUtil.removeQuotes(value).equalsIgnoreCase("simulation"))
-                        .orElse(false)
-                    && getParam(prop, "timeBound").isEmpty())) {
-      code.pr("omod SIMULATION-STEPS-" + this.main.getName().toUpperCase() + " is");
-      code.indent();
-      code.pr("including TEST-" + this.main.getName().toUpperCase() + " .");
-      code.pr("including SIMULATION-DYNAMICS .");
-      code.unindent();
-      code.pr("endom");
-      code.pr("");
-    }
-
+    int analysisIndex = 0;
     for (Attribute prop : this.maudeProperties) {
       String analysis = // so far this has fixed value "reachability"
           StringUtil.removeQuotes(
@@ -760,59 +702,69 @@ public class MaudeGenerator extends GeneratorBase {
         throw new RuntimeException(
             "invalid type: \"" + mode + "\". Allowed values are one of [1, +, *, !] .");
 
-      if (analysis.equalsIgnoreCase("reachability")) {
+      String prefix =
+          switch (analysis.toLowerCase(java.util.Locale.ROOT)) {
+            case "reachability" -> "ANALYSIS";
+            case "ltl" -> "MODELCHECKER";
+            case "simulation" -> "SIMULATION";
+            default -> throw new IllegalArgumentException("Unknown Maude analysis: " + analysis);
+          };
+      String module = prefix + "-" + this.main.getName().toUpperCase() + "-" + (++analysisIndex);
+      MaudeSemantics semantics = MaudeSemantics.from(prop);
+      boolean simulation = analysis.equalsIgnoreCase("simulation");
+      code.pr("omod " + module + " is");
+      code.indent();
+      code.pr("including TEST-" + this.main.getName().toUpperCase() + " .");
+      code.pr(
+          "including ANALYZE-"
+              + (simulation ? "SIMULATION" : "TIMEBOUNDED")
+              + "-"
+              + semantics.name()
+              + " .");
+      if (timeBound.isPresent()) {
+        // Simulation bounds are reserved for the backend's forthcoming support.
+        if (simulation) code.pr("op timeBound : -> Time .");
+        code.pr("eq timeBound = " + timeBound.orElseThrow() + " .");
+        if (goal.contains("remainingTime")) {
+          code.pr(
+              "eq { C:Configuration } in time T:Time |= remainingTime R:TimeInf = "
+                  + "((timeBound monus T:Time) == R:TimeInf) .");
+        }
+      }
+      code.unindent();
+      code.pr("endom");
+      code.pr("");
 
+      if (analysis.equalsIgnoreCase("reachability")) {
         if (goal.isEmpty())
           throw new RuntimeException("Reachability analysis requires goal to be defined!");
-
-        StringBuilder builder = new StringBuilder();
-        builder.append(
-            "red in ANALYSIS-"
-                + this.main.getName().toUpperCase()
-                + " : search in 'ANALYSIS-"
-                + this.main.getName().toUpperCase()
-                + " : initSystem timeBound ");
-        // Decide what kind of analysis to do
-
-        builder.append(timeBound.orElseThrow());
-
-        builder.append(" =>" + mode + " ");
-        String genGoal = MaudePropertyParser.translate(goal, this.maudeInstances);
-        builder.append(genGoal + " .");
-        emitVerboseWrappedCommand(builder.toString(), analysis, maudeVerbose);
-        code.pr("");
+        String genGoal = MaudePropertyParser.translateReachability(goal, this.maudeInstances);
+        emitVerboseWrappedCommand(
+            "search [1] in "
+                + module
+                + " : initSystem in time 0 =>"
+                + mode
+                + " CS:ClockedSystem such that "
+                + genGoal
+                + " .",
+            analysis,
+            maudeVerbose);
       } else if (analysis.equalsIgnoreCase("ltl")) {
         if (goal.isEmpty()) throw new RuntimeException("LTL analysis requires goal to be defined!");
-
-        StringBuilder builder = new StringBuilder();
-        builder.append(
-            "red in MODELCHECKER-"
-                + this.main.getName().toUpperCase()
-                + " : modelCheck(initSystem timeBound "
-                + timeBound.orElseThrow());
-
         String genGoal = MaudePropertyParser.translate(goal, this.maudeInstances);
-        builder.append(" , " + genGoal + " ) .");
-        emitVerboseWrappedCommand(builder.toString(), analysis, maudeVerbose);
-        code.pr("");
-
-      } else if (analysis.equalsIgnoreCase("simulation")) {
-        StringBuilder builder = new StringBuilder();
-        builder.append("rew ");
-        if (!rewrites.isEmpty()) {
-          builder.append("[" + rewrites + "] ");
-        }
-
-        builder.append(
-            "in "
-                + (timeBound.isPresent() ? "SIMULATION-" : "SIMULATION-STEPS-")
-                + this.main.getName().toUpperCase()
-                + " : initSystem"
-                + timeBound.map(bound -> " timeBound " + bound).orElse("")
-                + " .");
-        code.pr(builder.toString());
-        code.pr("");
+        emitVerboseWrappedCommand(
+            "red in " + module + " : modelCheck(initSystem in time 0 , " + genGoal + " ) .",
+            analysis,
+            maudeVerbose);
+      } else {
+        code.pr(
+            "rew "
+                + (rewrites.isEmpty() ? "" : "[" + rewrites + "] ")
+                + "in "
+                + module
+                + " : initSystem in time 0 .");
       }
+      code.pr("");
     }
   }
 

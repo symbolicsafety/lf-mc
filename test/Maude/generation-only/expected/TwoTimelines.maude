@@ -19,8 +19,8 @@ omod TWOTIMELINES is
                 ( TwoTimelines.m-sv.result |-> [0] ),
             timers : none,
             actions :
-                < TwoTimelines.m-la.work : LogicalAction | minDelay : 0, minSpacing : 0, policy : defer, payload : [0] >
-                < startup : LogicalAction | minDelay : 0, minSpacing : 0, policy : defer, payload : [0] >,
+                < TwoTimelines.m-la.work : LogicalAction | minDelay : 0, minSpacing : 0, policy : noMinSpacing, payload : [0] >
+                < startup : LogicalAction | minDelay : 0, minSpacing : 0, policy : noMinSpacing, payload : [0] >,
             reactions :
                 (reaction when (startup) --> (TwoTimelines.m-la.work) do {
                     schedule(TwoTimelines.m-la.work, [0], [1])
@@ -36,7 +36,7 @@ endom
 
 omod TEST-TWOTIMELINES is
     including TWOTIMELINES .
-    including DYNAMICS-WITHOUT-TICK .
+    including DYNAMICS-FUNCTIONS .
 
     ops env queue rxns : -> Oid [ctor] .
 
@@ -49,34 +49,35 @@ omod TEST-TWOTIMELINES is
              >
             addReactionIndices(init)
             < queue : EventQueue | queue :
-            addStartup(startup, init, empty) >
+            addStartup(startup, init, empty), pastActions : empty >
             < rxns : Invoked | reactions : none >
             [physicalTime: 0]
             [numberProcessors: 2]} .
 endom
 
-omod ANALYSIS-TWOTIMELINES is
+omod ANALYSIS-TWOTIMELINES-1 is
     including TEST-TWOTIMELINES .
-    including LF-PROP-EXT .
-    including LF-SEARCH-COMMAND .
+    including ANALYZE-TIMEBOUNDED-LOGICALTIME .
+    eq timeBound = 10 .
 endom
 
-omod MODELCHECKER-TWOTIMELINES is
+search [1] in ANALYSIS-TWOTIMELINES-1 : initSystem in time 0 =>* CS:ClockedSystem such that ((CS:ClockedSystem |= ( (@ TwoTimelines.m-sv.result in TwoTimelines) === @ [2] ))) .
+
+omod MODELCHECKER-TWOTIMELINES-2 is
     including TEST-TWOTIMELINES .
-    including LF-OUTPUT-COUNTEREXAMPLE .
-    including LF-PROP-EXT .
-    including MODEL-CHECKER .
+    including ANALYZE-TIMEBOUNDED-LOGICALTIME .
+    eq timeBound = 10 .
 endom
 
-omod SIMULATION-TWOTIMELINES is
+red in MODELCHECKER-TWOTIMELINES-2 : modelCheck(initSystem in time 0 , ([] (( (@ TwoTimelines.m-sv.result in TwoTimelines) >= @ [0] ))) ) .
+
+omod SIMULATION-TWOTIMELINES-3 is
     including TEST-TWOTIMELINES .
-    including TIMED-SIMULATION-DYNAMICS .
+    including ANALYZE-SIMULATION-LOGICALTIME .
+    op timeBound : -> Time .
+    eq timeBound = 10 .
 endom
 
-red in ANALYSIS-TWOTIMELINES : search in 'ANALYSIS-TWOTIMELINES : initSystem timeBound 10 =>* (( (@ TwoTimelines.m-sv.result in TwoTimelines) === @ [2] )) .
-
-red in MODELCHECKER-TWOTIMELINES : modelCheck(initSystem timeBound 10 , ([] (( (@ TwoTimelines.m-sv.result in TwoTimelines) >= @ [0] ))) ) .
-
-rew [10] in SIMULATION-TWOTIMELINES : initSystem timeBound 10 .
+rew [10] in SIMULATION-TWOTIMELINES-3 : initSystem in time 0 .
 
 quit

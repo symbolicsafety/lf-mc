@@ -16,6 +16,14 @@ final class MaudePropertyParser {
   private MaudePropertyParser() {}
 
   static String translate(String property, MaudeInstanceRegistry registry) {
+    return translate(property, new LTLVisitor(registry));
+  }
+
+  static String translateReachability(String property, MaudeInstanceRegistry registry) {
+    return translate(property, new MaudeReachabilityVisitor(registry));
+  }
+
+  private static String translate(String property, LTLVisitor visitor) {
     var errors = new PropertyErrorListener();
     var lexer = new LTLLexer(CharStreams.fromString(property));
     lexer.removeErrorListeners();
@@ -30,7 +38,7 @@ final class MaudePropertyParser {
       throw new IllegalArgumentException(
           "Invalid Maude property '" + property + "': " + String.join("; ", errors.messages));
     }
-    return new LTLVisitor(registry).visitLtl(context);
+    return visitor.visitLtl(context);
   }
 
   private static final class PropertyErrorListener extends BaseErrorListener {
