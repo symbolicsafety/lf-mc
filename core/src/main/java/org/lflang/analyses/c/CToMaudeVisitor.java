@@ -264,7 +264,14 @@ public class CToMaudeVisitor extends CBaseAstVisitor<String> {
   }
 
   @Override
+  public String visitOpaqueNode(CAst.OpaqueNode node) {
+    // Empty statements and blocks are also represented as opaque nodes.
+    return "skip";
+  }
+
+  @Override
   public String visitStatementSequenceNode(StatementSequenceNode node) {
+    if (node.children.isEmpty()) return "skip";
     String result = new String();
     for (int i = 0; i < node.children.size(); i++) {
       String temp = visit(node.children.get(i));

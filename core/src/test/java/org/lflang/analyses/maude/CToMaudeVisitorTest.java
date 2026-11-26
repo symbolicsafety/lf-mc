@@ -31,6 +31,18 @@ class CToMaudeVisitorTest {
   private static final LfFactory FACTORY = LfFactory.eINSTANCE;
 
   @Test
+  void translatesEmptyStatementsAndBlocksAsSkip() {
+    var visitor = new CToMaudeVisitor(fixture().leftWorker);
+    for (String source : List.of(";", "{}", "{ /* No work. */ }", "{ // No work.\n }")) {
+      assertEquals("skip", visitor.visit(parse(source)), source);
+    }
+    assertEquals("skip", visitor.visit(new CAst.StatementSequenceNode()));
+    assertEquals(
+        "if ([true]) then (skip) else (skip) fi",
+        visitor.visit(parse("if (true) {} else { /* No recovery. */ }")));
+  }
+
+  @Test
   void resolvesStateAndActionWithTheSameLfNameByAstNodeType() {
     var fixture = fixture();
     var visitor = new CToMaudeVisitor(fixture.leftWorker);

@@ -469,6 +469,8 @@ public class MaudeGenerator extends GeneratorBase {
     if (body == null || body.getBody() == null || body.getBody().isBlank()) return "skip";
     org.lflang.dsl.CLexer lexer = new org.lflang.dsl.CLexer(CharStreams.fromString(body.getBody()));
     CommonTokenStream tokens = new CommonTokenStream(lexer);
+    // Comments and whitespace disappear in the lexer. blockItemList requires a statement.
+    if (tokens.LA(1) == org.antlr.v4.runtime.Token.EOF) return "skip";
     org.lflang.dsl.CParser parser = new org.lflang.dsl.CParser(tokens);
     BlockItemListContext parseTree = parser.blockItemList();
     BuildAstParseTreeVisitor buildAstVisitor = new BuildAstParseTreeVisitor(messageReporter);

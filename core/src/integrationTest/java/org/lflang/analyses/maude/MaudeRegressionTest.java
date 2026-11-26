@@ -331,10 +331,15 @@ class MaudeRegressionTest {
           reaction(startup) {= /* No work. */ =}
             deadline(1 nsec) {= // No recovery needed.
             =}
+          reaction(startup) {= {} =}
+            deadline(2 nsec) {= if (true) { /* No recovery. */ } =}
         }
         """);
     String generated = Files.readString(generateModel(source)).replaceAll("\\s+", " ");
     assertTrue(generated.contains("do { skip } deadline 1 { skip })"), generated);
+    assertTrue(
+        generated.contains("do { skip } deadline 2 { if ([true]) then (skip) fi })"), generated);
+    assertFalse(generated.contains("null"), generated);
   }
 
   @Test
