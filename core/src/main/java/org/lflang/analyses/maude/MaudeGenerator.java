@@ -209,7 +209,7 @@ public class MaudeGenerator extends GeneratorBase {
     code.pr("omod TEST-" + this.main.getName().toUpperCase() + " is");
     code.indent();
     code.pr("including " + this.main.getName().toUpperCase() + " .");
-    code.pr("including DYNAMICS-FUNCTIONS .");
+    code.pr("including EXECUTE-STEP .");
     code.pr("");
     code.pr("ops env queue rxns : -> Oid [ctor] .");
     code.pr("");

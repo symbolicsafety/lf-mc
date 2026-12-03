@@ -108,6 +108,8 @@ class MaudeRegressionTest {
                goal = "count in Semantics == 1 /\\ ~(count in Semantics == 0)")
         @maude(analysis = "ltl", semantics = "smallstep", timeBound = 2 nsec,
                goal = "<> (count in Semantics == 1)")
+        @maude(analysis = "reachability", semantics = "logicaltime", timeBound = 3 nsec,
+               goal = "count in Semantics == 1")
         main reactor Semantics {
           state count: int = 0
           reaction(startup) {= self->count = 1; =}
@@ -116,17 +118,34 @@ class MaudeRegressionTest {
     String generated = Files.readString(generateModel(source));
     assertTrue(generated.contains("including ANALYZE-SIMULATION-LOGICALTIME ."));
     assertTrue(generated.contains("including ANALYZE-SIMULATION-SMALLSTEP ."));
-    assertTrue(generated.contains("including ANALYZE-TIMEBOUNDED-LOGICALTIME ."));
     assertTrue(generated.contains("including ANALYZE-TIMEBOUNDED-SMALLSTEP ."));
-    assertTrue(generated.contains("eq timeBound = 1 ."));
     assertTrue(generated.contains("eq timeBound = 2 ."));
+    assertTrue(
+        generated.contains(
+            """
+            omod ANALYSIS-SEMANTICS-3 is
+                including TEST-SEMANTICS .
+                including ANALYZE-TIMEBOUNDED-LOGICALTIME .
+                eq timeBound = 1 .
+            endom
+            """));
+    assertTrue(
+        generated.contains(
+            """
+            omod ANALYSIS-SEMANTICS-5 is
+                including TEST-SEMANTICS .
+                including ANALYZE-TIMEBOUNDED-LOGICALTIME .
+                eq timeBound = 3 .
+            endom
+            """));
     assertTrue(generated.contains("search [1] in ANALYSIS-SEMANTICS-3 : initSystem in time 0"));
+    assertTrue(generated.contains("search [1] in ANALYSIS-SEMANTICS-5 : initSystem in time 0"));
     assertTrue(
         generated.contains("red in MODELCHECKER-SEMANTICS-4 : modelCheck(initSystem in time 0"));
     assertFalse(generated.contains("including DYNAMICS-WITHOUT-TICK"));
     assertFalse(generated.contains("including LF-SEARCH-COMMAND"));
     assertFalse(generated.contains("including LF-OUTPUT-COUNTEREXAMPLE"));
-    assertEquals(6, generated.lines().filter(line -> line.startsWith("omod ")).count());
+    assertEquals(7, generated.lines().filter(line -> line.startsWith("omod ")).count());
   }
 
   @Test
