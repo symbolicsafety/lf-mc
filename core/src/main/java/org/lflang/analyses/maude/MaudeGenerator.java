@@ -436,10 +436,12 @@ public class MaudeGenerator extends GeneratorBase {
         if (deadlineNanoseconds != null) {
           code.pr("} deadline " + deadlineNanoseconds + " {");
           code.indent();
-          code.pr(
+          String handler =
               translateReactionBody(
                   reaction.getLfReaction().getDefinition().getDeadline().getCode(),
-                  reaction.getParent()));
+                  reaction.getParent());
+          String markMissed = "(" + reaction.getDeadlineFlag() + " := [true])";
+          code.pr(handler.equals("skip") ? markMissed : markMissed + " ;\n" + handler);
           code.unindent();
         }
         var executionOverride =
@@ -549,28 +551,22 @@ public class MaudeGenerator extends GeneratorBase {
   }
 
   protected void generateStates(MaudeReactorInstance mReactor) {
-    StringBuilder builder = new StringBuilder();
-    builder.append("state : ");
-    if (mReactor.stateVars.isEmpty()) {
-      builder.append("empty");
-      code.pr(builder.toString());
-    } else {
-      code.pr(builder.toString());
-      code.indent();
-
-      builder = new StringBuilder();
-      // first element separately
-      var sv = mReactor.stateVars.get(0);
-      builder.append("( " + sv.getName() + " |-> [" + sv.value + "] )");
-      code.pr(builder.toString());
-
-      for (var statevar : mReactor.stateVars.stream().skip(1).toList()) {
-        code.insert(code.length() - 1, ";");
-        builder = new StringBuilder();
-        builder.append("( " + statevar.getName() + " |-> [" + statevar.value + "] )");
-
-        code.pr(builder.toString());
+    List<String> bindings = new ArrayList<>();
+    for (var state : mReactor.stateVars) {
+      bindings.add("( " + state.getName() + " |-> [" + state.value + "] )");
+    }
+    for (var reaction : mReactor.reactions) {
+      String flag = reaction.getDeadlineFlag();
+      if (flag != null) {
+        bindings.add("( " + flag + " |-> [false] )");
       }
+    }
+    if (bindings.isEmpty()) {
+      code.pr("state : empty");
+    } else {
+      code.pr("state : ");
+      code.indent();
+      code.pr(String.join(";\n", bindings));
       code.unindent();
     }
   }
@@ -631,6 +627,14 @@ public class MaudeGenerator extends GeneratorBase {
   protected void generateStateVariables() {
     for (var stateVariable : this.maudeStateInstances) {
       code.pr("op " + stateVariable.getName() + " : -> " + stateVariable.getType() + " [ctor] .");
+    }
+    for (var reactor : this.maudeReactorInstances) {
+      for (var reaction : reactor.reactions) {
+        String flag = reaction.getDeadlineFlag();
+        if (flag != null) {
+          code.pr("op " + flag + " : -> BVarId [ctor] .");
+        }
+      }
     }
   }
 

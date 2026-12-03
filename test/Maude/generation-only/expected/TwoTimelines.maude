@@ -7,6 +7,7 @@ omod TWOTIMELINES is
 
     op TwoTimelines : -> ReactorId [ctor] .
     op TwoTimelines.m-sv.result : -> RVarId [ctor] .
+    op TwoTimelines.m-dl.2 : -> BVarId [ctor] .
     op TwoTimelines.m-la.work : -> RActionId [ctor] .
     op startup : -> RActionId [ctor] .
     op init : -> Configuration .
@@ -16,7 +17,8 @@ omod TWOTIMELINES is
             inports : none,
             outports : none,
             state :
-                ( TwoTimelines.m-sv.result |-> [0] ),
+                ( TwoTimelines.m-sv.result |-> [0] );
+                ( TwoTimelines.m-dl.2 |-> [false] ),
             timers : none,
             actions :
                 < TwoTimelines.m-la.work : LogicalAction | minDelay : 0, minSpacing : 0, policy : noMinSpacing, payload : [0] >
@@ -28,6 +30,7 @@ omod TWOTIMELINES is
                 (reaction when (TwoTimelines.m-la.work) do {
                     (TwoTimelines.m-sv.result := [1])
                 } deadline 1 {
+                    (TwoTimelines.m-dl.2 := [true]) ;
                     (TwoTimelines.m-sv.result := [2])
                 } exTime 0 0)
         >
@@ -36,7 +39,7 @@ endom
 
 omod TEST-TWOTIMELINES is
     including TWOTIMELINES .
-    including DYNAMICS-FUNCTIONS .
+    including EXECUTE-STEP .
 
     ops env queue rxns : -> Oid [ctor] .
 

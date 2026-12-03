@@ -323,14 +323,23 @@ class MaudeRegressionTest {
         """);
     String generated = Files.readString(generateModel(source));
     assertEquals(3, generated.lines().filter(line -> line.contains("} deadline ")).count());
-    assertTrue(generated.replaceAll("\\s+", " ").contains("} deadline 604800000000000 { skip })"));
+    assertTrue(
+        generated
+            .replaceAll("\\s+", " ")
+            .contains("} deadline 604800000000000 { (Deadlines.m-dl.1 := [true]) })"));
     for (String instance : List.of("left", "right")) {
       String delay = instance.equals("left") ? "2" : "3000";
-      int start = generated.indexOf("} deadline " + delay + " {");
+      String flag = "Deadlines." + instance + ".m-dl.1";
+      assertTrue(generated.contains("op " + flag + " : -> BVarId [ctor] ."));
+      assertTrue(generated.contains("( " + flag + " |-> [false] )"));
+      assertFalse(generated.contains("Deadlines." + instance + ".m-dl.2"));
+      String clause = "} deadline " + delay + " {";
+      int start = generated.indexOf(clause);
       assertTrue(start >= 0);
       int end = generated.indexOf("} exTime 0 2)", start);
       assertTrue(end > start);
-      String handler = generated.substring(start, end);
+      String handler = generated.substring(start + clause.length(), end).stripLeading();
+      assertTrue(handler.startsWith("(" + flag + " := [true]) ;"));
       assertTrue(handler.contains("Deadlines." + instance + ".m-sv.result"));
       assertTrue(handler.contains("Deadlines." + instance + ".m-out.out"));
       assertTrue(handler.contains("[2]"));
@@ -339,7 +348,7 @@ class MaudeRegressionTest {
   }
 
   @Test
-  void translatesCommentOnlyDeadlineBodiesAsSkip() throws IOException {
+  void marksDeadlineMissesForEmptyAndNestedHandlers() throws IOException {
     Path source = Files.createDirectories(tempDir.resolve("src")).resolve("EmptyDeadline.lf");
     Files.writeString(
         source,
@@ -355,9 +364,18 @@ class MaudeRegressionTest {
         }
         """);
     String generated = Files.readString(generateModel(source)).replaceAll("\\s+", " ");
-    assertTrue(generated.contains("do { skip } deadline 1 { skip })"), generated);
     assertTrue(
-        generated.contains("do { skip } deadline 2 { if ([true]) then (skip) fi })"), generated);
+        generated.contains(
+            "state : ( EmptyDeadline.m-dl.1 |-> [false] ); ( EmptyDeadline.m-dl.2 |-> [false] )"),
+        generated);
+    assertTrue(
+        generated.contains("do { skip } deadline 1 { (EmptyDeadline.m-dl.1 := [true]) })"),
+        generated);
+    assertTrue(
+        generated.contains(
+            "do { skip } deadline 2 { (EmptyDeadline.m-dl.2 := [true]) ;"
+                + " if ([true]) then (skip) fi })"),
+        generated);
     assertFalse(generated.contains("null"), generated);
   }
 
@@ -380,20 +398,23 @@ class MaudeRegressionTest {
 omod DEADLINE-DISPATCH is
   including TWOTIMELINES .
   including EXECUTE-STEP .
-  op observedResult : ReactorOutputsFutureevents -> Value .
+  op observedResult : ReactorOutputsFutureevents Value Value -> Bool .
   eq observedResult(result(
     < TwoTimelines : Reactor |
-      state : (TwoTimelines.m-sv.result |-> V:Value) ; RS:ReactorState >,
-    E:Events, Q:EQueue, B:BoolValue)) = V:Value .
-  op run : Configuration Time Time -> Value .
-  eq run(R:Object, LT:Time, PT:Time) = observedResult(
-    executeReaction(R:Object, 2, empty, empty, empty, LT:Time, PT:Time)) .
+      state : (TwoTimelines.m-sv.result |-> V:Value)
+        ; (TwoTimelines.m-dl.2 |-> FLAG:Value) ; RS:ReactorState >,
+    E:Events, Q:EQueue, B:BoolValue), EXPECTED:Value, MISSED:Value)
+    = (V:Value == EXPECTED:Value) and (FLAG:Value == MISSED:Value) .
+  op run : Configuration Time Time Value Value -> Bool .
+  eq run(R:Object, LT:Time, PT:Time, EXPECTED:Value, MISSED:Value) = observedResult(
+    executeReaction(R:Object, 2, empty, empty, empty, LT:Time, PT:Time),
+    EXPECTED:Value, MISSED:Value) .
 endom
 
 --- Logical time is 10; the declared relative deadline is 1.
-red in DEADLINE-DISPATCH : run(addReactionIndices(init), 10, 10) == [1] .
-red in DEADLINE-DISPATCH : run(addReactionIndices(init), 10, 11) == [1] .
-red in DEADLINE-DISPATCH : run(addReactionIndices(init), 10, 12) == [2] .
+red in DEADLINE-DISPATCH : run(addReactionIndices(init), 10, 10, [1], [false]) .
+red in DEADLINE-DISPATCH : run(addReactionIndices(init), 10, 11, [1], [false]) .
+red in DEADLINE-DISPATCH : run(addReactionIndices(init), 10, 12, [2], [true]) .
 quit
 """);
     String output = executeMaude(maude, lfMain, model);

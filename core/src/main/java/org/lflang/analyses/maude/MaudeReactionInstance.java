@@ -58,6 +58,13 @@ public class MaudeReactionInstance {
     return lfReaction;
   }
 
+  /** Return the generated Boolean state identifier for a declared deadline, if present. */
+  String getDeadlineFlag() {
+    return lfReaction.declaredDeadline == null
+        ? null
+        : MaudeIdentifiers.deadlineFlag(parent, lfReaction);
+  }
+
   public MaudeReactorInstance getParent() {
     return parent;
   }

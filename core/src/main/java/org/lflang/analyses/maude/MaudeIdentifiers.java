@@ -57,6 +57,10 @@ final class MaudeIdentifiers {
     return member(parent, "m-re", reaction.getName());
   }
 
+  static String deadlineFlag(MaudeReactorInstance parent, ReactionInstance reaction) {
+    return member(parent, "m-dl", Integer.toString(reaction.index + 1));
+  }
+
   static String startup() {
     return "startup";
   }
