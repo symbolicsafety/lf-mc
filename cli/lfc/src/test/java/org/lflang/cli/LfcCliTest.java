@@ -27,6 +27,7 @@ package org.lflang.cli;
 import static org.hamcrest.CoreMatchers.containsString;
 import static org.hamcrest.CoreMatchers.equalTo;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.lflang.cli.TestUtils.TempDirBuilder.dirBuilder;
 import static org.lflang.cli.TestUtils.TempDirChecker.dirChecker;
 import static org.lflang.cli.TestUtils.isDirectory;
@@ -36,6 +37,7 @@ import com.google.gson.JsonParser;
 import com.google.inject.Injector;
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import org.junit.jupiter.api.Test;
@@ -251,6 +253,91 @@ public class LfcCliTest {
                   .check("bin", isDirectory())
                   .check("src-gen/File/File.py", isRegularFile());
             });
+  }
+
+  @Test
+  void normalizesMaudeTimeAtEveryUse(@TempDir Path tempDir) throws IOException {
+    dirBuilder(tempDir)
+        .file(
+            "src/Timed.lf",
+            """
+            target C
+            reactor Source {
+              output value: int
+              reaction(startup) -> value {= lf_set(value, 1); =}
+            }
+            reactor Sink { input value: int }
+            @maudeEnv(minExtime = 2, maxExtime = 3, numberProcessors = 2)
+            @maudePhysAct(inReactor = "Timed", name = "sample", vals = "0", period = 4)
+            @maude(analysis = "simulation", rewrites = 8)
+            @maude(analysis = "ltl", timeBound = 12, goal = "<> (remainingTime 1 msec)")
+            main reactor Timed {
+              source = new Source()
+              sink = new Sink()
+              source.value -> sink.value after 5 msec
+              timer tick(6 msec, 7 msec)
+              logical action work(8 msec, 9 msec, "drop"): int
+              physical action sample: int
+              @maudeExecTime(minExtime = 0, maxExtime = 2 msec)
+              reaction(tick) -> work {= lf_schedule_int(work, MSEC(3), 2000000); =}
+              reaction(work) {==} deadline(10 msec) {==}
+            }
+            """);
+    Path model = tempDir.resolve("mod-gen/Timed/Timed.maude");
+    lfcTester.run(tempDir, "--no-compile", "src/Timed.lf").verify(result -> result.checkOk());
+    String unscaled = Files.readString(model);
+    assertTrue(unscaled.contains("offset : 6000000, period : 7000000"));
+    Path cSource = tempDir.resolve("src-gen/Timed/_timed_main.c");
+    String cCode = Files.readString(cSource);
+
+    lfcTester
+        .run(tempDir, "--no-compile", "--maude-normalize-time", "src/Timed.lf")
+        .verify(result -> result.checkOk());
+    String normalized = Files.readString(model);
+    for (String expected :
+        new String[] {
+          "--- Maude time unit: 1000000 ns",
+          "eq minExtime = 2 .",
+          "eq maxExtime = 3 .",
+          "[numberProcessors: 2]",
+          "leftOfPeriod : 4, period : 4",
+          " -- 5 --> ",
+          "offset : 6, period : 7",
+          "minDelay : 8, minSpacing : 9",
+          ", [3], [2000000])",
+          "deadline 10",
+          "exTime 0 2",
+          "rew [8]",
+          "eq timeBound = 12 .",
+          "remainingTime 1)"
+        }) {
+      assertTrue(normalized.contains(expected), () -> "Missing " + expected);
+    }
+    assertEquals(cCode, Files.readString(cSource));
+  }
+
+  @Test
+  void normalizesExecutionBoundsToCommonDecimalUnit(@TempDir Path tempDir) throws IOException {
+    dirBuilder(tempDir)
+        .file(
+            "src/Timed.lf",
+            """
+            target C
+            @maudeEnv(minExtime = 250 usec, maxExtime = 500 usec)
+            @maude(analysis = "simulation", rewrites = 1)
+            main reactor Timed { reaction(startup) {==} }
+            """);
+    lfcTester
+        .run(tempDir, "--no-compile", "--maude-normalize-time", "src/Timed.lf")
+        .verify(
+            result -> {
+              result.checkOk();
+              result.checkStdErr(containsString("coarsens reaction execution ticks"));
+            });
+    String model = Files.readString(tempDir.resolve("mod-gen/Timed/Timed.maude"));
+    assertTrue(model.contains("--- Maude time unit: 10000 ns"));
+    assertTrue(model.contains("eq minExtime = 25 ."));
+    assertTrue(model.contains("eq maxExtime = 50 ."));
   }
 
   // Helper method for comparing argument values in tests testGeneratorArgs,

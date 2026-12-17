@@ -1,9 +1,7 @@
 package org.lflang.analyses.maude;
 
-import java.util.List;
 import java.util.Optional;
 import org.lflang.AttributeUtils;
-import org.lflang.TimeUnit;
 import org.lflang.lf.Attribute;
 
 /** Shared checked parsing for validation and generation of Maude timing settings. */
@@ -11,7 +9,7 @@ public final class MaudeTiming {
   private MaudeTiming() {}
 
   public static long timeBound(String value) {
-    return MaudeTime.parseInline(value, "timeBound", TimeUnit.MILLI);
+    return MaudeTime.parseInline(value, "timeBound");
   }
 
   public static Optional<MaudeExecutionTime> executionTime(Attribute attribute) {
@@ -25,13 +23,12 @@ public final class MaudeTiming {
     }
     return Optional.of(
         new MaudeExecutionTime(
-            MaudeTime.parseInline(min, "minExtime", null),
-            MaudeTime.parseInline(max, "maxExtime", null)));
+            MaudeTime.parseInline(min, "minExtime"), MaudeTime.parseInline(max, "maxExtime")));
   }
 
-  private static Optional<Integer> processors(Attribute attribute) {
+  private static int processors(Attribute attribute) {
     String value = AttributeUtils.getAttributeParameter(attribute, "numberProcessors");
-    if (value == null) return Optional.empty();
+    if (value == null) return MaudeConfiguration.DEFAULT.numberProcessors();
     final int count;
     try {
       count = Integer.parseInt(value);
@@ -40,52 +37,29 @@ public final class MaudeTiming {
           "numberProcessors must be an integer between 1 and " + Integer.MAX_VALUE + ".");
     }
     if (count <= 0) throw new IllegalArgumentException("numberProcessors must be greater than 0.");
-    return Optional.of(count);
+    return count;
   }
 
-  /** Resolve shared settings; omitted values inherit explicit settings on other analyses. */
-  public static MaudeConfiguration configuration(List<Attribute> attributes) {
-    Optional<MaudeExecutionTime> interval = Optional.empty();
-    Optional<Integer> count = Optional.empty();
-    for (Attribute attribute : attributes) {
-      if (!attribute.getAttrName().equals("maude")) continue;
-      var nextInterval = executionTime(attribute);
-      var nextCount = processors(attribute);
-      if (interval.isPresent() && nextInterval.isPresent() && !interval.equals(nextInterval)) {
-        throw new IllegalArgumentException(
-            "Conflicting execution bounds across @maude annotations.");
-      }
-      if (count.isPresent() && nextCount.isPresent() && !count.equals(nextCount)) {
-        throw new IllegalArgumentException(
-            "Conflicting numberProcessors across @maude annotations.");
-      }
-      if (nextInterval.isPresent()) interval = nextInterval;
-      if (nextCount.isPresent()) count = nextCount;
-    }
+  /** Resolve model-wide settings from the optional @maudeEnv annotation. */
+  public static MaudeConfiguration configuration(Attribute environment) {
+    if (environment == null) return MaudeConfiguration.DEFAULT;
     return new MaudeConfiguration(
-        interval.orElse(MaudeConfiguration.DEFAULT.defaultExecutionTime()),
-        count.orElse(MaudeConfiguration.DEFAULT.numberProcessors()));
+        executionTime(environment).orElse(MaudeConfiguration.DEFAULT.defaultExecutionTime()),
+        processors(environment));
   }
 
-  /** Validate this annotation, reporting conflicts on the later declaration. */
+  /** Validate the values of a Maude annotation. */
   public static void validate(Attribute attribute) {
-    executionTime(attribute);
-    processors(attribute);
-    String bound = AttributeUtils.getAttributeParameter(attribute, "timeBound");
-    if (bound != null) timeBound(bound);
-    if (!attribute.getAttrName().equals("maude")) return;
-    MaudeSemantics.from(attribute);
-    for (Attribute earlier : AttributeUtils.getAttributes(attribute.eContainer())) {
-      if (earlier == attribute) break;
-      if (!earlier.getAttrName().equals("maude")) continue;
-      try {
-        executionTime(earlier);
-        processors(earlier);
-      } catch (IllegalArgumentException exception) {
-        continue; // The earlier annotation receives its own diagnostic.
+    switch (attribute.getAttrName()) {
+      case "maude" -> {
+        if ("schedulability".equalsIgnoreCase(AttributeUtils.getAttributeParameter(attribute, "analysis"))) {
+          MaudeSchedulability.validate(AttributeUtils.getAttributeParameter(attribute, "goal"));
+        }
+        MaudeSemantics.from(attribute);
+        MaudeAnalysisBound.toMaude(attribute);
       }
-      configuration(List.of(earlier, attribute));
+      case "maudeEnv" -> configuration(attribute);
+      case "maudeExecTime" -> executionTime(attribute);
     }
-    MaudeAnalysisBound.toMaude(attribute);
   }
 }

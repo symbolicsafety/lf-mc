@@ -1,12 +1,13 @@
 package org.lflang.analyses.maude;
 
+import java.util.function.LongFunction;
 import java.util.stream.Collectors;
 import org.lflang.dsl.LTLParser;
 
 /** Render a state predicate as a Boolean condition for Maude's native search command. */
 final class MaudeReachabilityVisitor extends LTLVisitor {
-  MaudeReachabilityVisitor(MaudeInstanceRegistry registry) {
-    super(registry);
+  MaudeReachabilityVisitor(MaudeInstanceRegistry registry, LongFunction<String> formatTime) {
+    super(registry, formatTime);
   }
 
   @Override

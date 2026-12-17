@@ -1,5 +1,6 @@
 package org.lflang.analyses.maude;
 
+import java.util.function.LongFunction;
 import org.lflang.TimeUnit;
 import org.lflang.dsl.LTLParser;
 import org.lflang.dsl.LTLParserBaseVisitor;
@@ -8,11 +9,17 @@ import org.lflang.generator.CodeBuilder;
 public class LTLVisitor extends LTLParserBaseVisitor<String> {
 
   private final MaudeInstanceRegistry registry;
+  private final LongFunction<String> formatTime;
 
   protected CodeBuilder code = new CodeBuilder();
 
   public LTLVisitor(MaudeInstanceRegistry registry) {
+    this(registry, Long::toString);
+  }
+
+  LTLVisitor(MaudeInstanceRegistry registry, LongFunction<String> formatTime) {
     this.registry = registry;
+    this.formatTime = formatTime;
   }
 
   public String visitLtl(LTLParser.LtlContext ctx) {
@@ -190,7 +197,7 @@ public class LTLVisitor extends LTLParserBaseVisitor<String> {
       long nanoseconds =
           MaudeTime.toNanoseconds(
               ctx.rvalue.value.getText(), unit, "remainingTime", TimeUnit.NANO, true);
-      return ctx.rtime.getText() + " " + nanoseconds;
+      return ctx.rtime.getText() + " " + formatTime.apply(nanoseconds);
     } else {
       String op = ctx.op.getText();
       if (op.equals("==")) op = "===";

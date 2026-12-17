@@ -1,5 +1,6 @@
 package org.lflang.analyses.c;
 
+import java.util.function.LongFunction;
 import org.lflang.analyses.c.CAst.AdditionNode;
 import org.lflang.analyses.c.CAst.AssignmentNode;
 import org.lflang.analyses.c.CAst.AstNode;
@@ -31,9 +32,15 @@ import org.lflang.analyses.maude.MaudeReactorInstance;
 
 public class CToMaudeVisitor extends CBaseAstVisitor<String> {
   private final MaudeReactorInstance parent;
+  private final LongFunction<String> formatTime;
 
   public CToMaudeVisitor(MaudeReactorInstance parent) {
+    this(parent, Long::toString);
+  }
+
+  public CToMaudeVisitor(MaudeReactorInstance parent, LongFunction<String> formatTime) {
     this.parent = parent;
+    this.formatTime = formatTime;
   }
 
   @Override
@@ -173,7 +180,7 @@ public class CToMaudeVisitor extends CBaseAstVisitor<String> {
     var mAction = parent.requireAction(name);
     long delay = evaluateScheduleDelay(node.children.get(1));
     String payload = "[" + mAction.payload.toString() + "]";
-    return "schedule(" + mAction.getName() + ", [" + delay + "], " + payload + ")";
+    return "schedule(" + mAction.getName() + ", [" + formatTime.apply(delay) + "], " + payload + ")";
   }
 
   @Override
@@ -183,7 +190,7 @@ public class CToMaudeVisitor extends CBaseAstVisitor<String> {
     long delay = evaluateScheduleDelay(node.children.get(1));
     String payload = visit(node.children.get(2));
 
-    return "schedule(" + mAction.getName() + ", [" + delay + "], " + payload + ")";
+    return "schedule(" + mAction.getName() + ", [" + formatTime.apply(delay) + "], " + payload + ")";
   }
 
   private static long evaluateScheduleDelay(AstNode expression) {

@@ -32,6 +32,7 @@ import org.lflang.lf.AttrParm;
 import org.lflang.lf.Attribute;
 import org.lflang.lf.Connection;
 import org.lflang.target.Target;
+import org.lflang.util.FileUtil;
 import org.lflang.util.StringUtil;
 
 /** (EXPERIMENTAL) Generator for Maude models. */
@@ -41,6 +42,7 @@ public class MaudeGenerator extends GeneratorBase {
   public MaudeRunner runner;
 
   private final MaudeInstanceRegistry maudeInstances = new MaudeInstanceRegistry();
+  private final MaudeTimeNormalizer time;
 
   public List<MaudeReactorInstance> maudeReactorInstances = new ArrayList<>();
   private List<MaudePortInstance> maudePortInstances = new ArrayList<>();
@@ -64,6 +66,7 @@ public class MaudeGenerator extends GeneratorBase {
     super(context);
     this.maudeProperties = maudeProperties;
     this.maudePhysActProperties = maudePhysActProperties;
+    this.time = new MaudeTimeNormalizer(context.getArgs().maudeNormalizeTime());
 
     this.runner = new MaudeRunner(this);
   }
@@ -118,9 +121,14 @@ public class MaudeGenerator extends GeneratorBase {
       // Generate main.maude and print to file
       code = new CodeBuilder();
       Path file = this.outputDir.resolve(this.main.getName() + ".maude");
-      String filename = file.toString();
       generateMaudeCode();
-      code.writeToFile(filename);
+      if (time.coarsensExecutionTime()) {
+        messageReporter.nowhere().warning(
+            "--maude-normalize-time coarsens reaction execution ticks. Intermediate completion"
+                + " times may be lost, and step-sensitive properties or rewrite-limited simulations"
+                + " may give different results.");
+      }
+      FileUtil.writeToFile(time.render(code.getCode()), file, true);
       this.generatedFiles.add(file);
     } catch (IOException e) {
       throw new RuntimeException(e);
@@ -205,7 +213,10 @@ public class MaudeGenerator extends GeneratorBase {
   }
 
   protected void generateMaudeTest() {
-    MaudeConfiguration configuration = MaudeTiming.configuration(maudeProperties);
+    MaudeConfiguration configuration =
+        MaudeTiming.configuration(
+            AttributeUtils.findAttributeByName(
+                ASTUtils.toDefinition(mainDef.getReactorClass()), "maudeEnv"));
     code.pr("omod TEST-" + this.main.getName().toUpperCase() + " is");
     code.indent();
     code.pr("including " + this.main.getName().toUpperCase() + " .");
@@ -214,8 +225,10 @@ public class MaudeGenerator extends GeneratorBase {
     code.pr("ops env queue rxns : -> Oid [ctor] .");
     code.pr("");
     code.pr("op initSystem : -> GlobalSystem .");
-    code.pr("eq minExtime = " + configuration.defaultExecutionTime().minNanoseconds() + " .");
-    code.pr("eq maxExtime = " + configuration.defaultExecutionTime().maxNanoseconds() + " .");
+    code.pr(
+        "eq minExtime = " + time.format(configuration.defaultExecutionTime().minNanoseconds()) + " .");
+    code.pr(
+        "eq maxExtime = " + time.formatExecutionMaximum(configuration.defaultExecutionTime().maxNanoseconds()) + " .");
     code.pr("eq initSystem =");
     code.indent();
     code.pr("{ < env : Environment |");
@@ -258,15 +271,16 @@ public class MaudeGenerator extends GeneratorBase {
                                 + getParam(match, "name").orElse("")));
         MaudePhysicalActionValues.requireCompatible(vals, act.type, act.lfAction.getName());
 
-        long period =
-            MaudeTime.toNanoseconds(
-                getParam(match, "period")
-                    .orElseThrow(
-                        () ->
-                            new IllegalArgumentException(
-                                "Attribute 'period' missing for physical action property.")),
-                getParam(match, "periodUnit").orElse(null),
-                "period");
+        String period =
+            time.format(
+                MaudeTime.toNanoseconds(
+                    getParam(match, "period")
+                        .orElseThrow(
+                            () ->
+                                new IllegalArgumentException(
+                                    "Attribute 'period' missing for physical action property.")),
+                    getParam(match, "periodUnit").orElse(null),
+                    "period"));
 
         Boolean timeNonDet = Boolean.parseBoolean(getParam(match, "timeNonDet").orElse("true"));
 
@@ -370,7 +384,7 @@ public class MaudeGenerator extends GeneratorBase {
           StringBuilder builder = new StringBuilder();
           builder.append("(" + mSource.getParent().getName() + " : " + mSource.getName());
           if (delay > 0) {
-            builder.append(" -- " + delay);
+            builder.append(" -- " + time.format(delay));
           }
           builder.append(
               " --> " + mDestination.getParent().getName() + " : " + mDestination.getName() + ")");
@@ -434,7 +448,7 @@ public class MaudeGenerator extends GeneratorBase {
                 reaction.getLfReaction().getDefinition().getCode(), reaction.getParent()));
         code.unindent();
         if (deadlineNanoseconds != null) {
-          code.pr("} deadline " + deadlineNanoseconds + " {");
+          code.pr("} deadline " + time.format(deadlineNanoseconds) + " {");
           code.indent();
           String handler =
               translateReactionBody(
@@ -456,9 +470,9 @@ public class MaudeGenerator extends GeneratorBase {
                     .map(
                         interval ->
                             " exTime "
-                                + interval.minNanoseconds()
+                                + time.format(interval.minNanoseconds())
                                 + " "
-                                + interval.maxNanoseconds())
+                                + time.formatExecutionMaximum(interval.maxNanoseconds()))
                     .orElse("")
                 + ")");
       }
@@ -477,7 +491,7 @@ public class MaudeGenerator extends GeneratorBase {
     BlockItemListContext parseTree = parser.blockItemList();
     BuildAstParseTreeVisitor buildAstVisitor = new BuildAstParseTreeVisitor(messageReporter);
     CAst.AstNode ast = buildAstVisitor.visitBlockItemList(parseTree);
-    return new CToMaudeVisitor(parent).visit(ast);
+    return new CToMaudeVisitor(parent, time::format).visit(ast);
   }
 
   protected void generateActions(MaudeReactorInstance mReactor) {
@@ -495,9 +509,9 @@ public class MaudeGenerator extends GeneratorBase {
             "< "
                 + logicalAction.getName()
                 + " : LogicalAction | minDelay : "
-                + logicalAction.minDelay
+                + time.format(logicalAction.minDelay)
                 + ", minSpacing : "
-                + logicalAction.minSpacing
+                + time.format(logicalAction.minSpacing)
                 + ", policy : "
                 + logicalAction.policy
                 + ", payload : ["
@@ -511,9 +525,9 @@ public class MaudeGenerator extends GeneratorBase {
             "< "
                 + physicalAction.getName()
                 + " : PhysicalAction | minDelay : "
-                + physicalAction.minDelay
+                + time.format(physicalAction.minDelay)
                 + ", minSpacing : "
-                + physicalAction.minSpacing
+                + time.format(physicalAction.minSpacing)
                 + ", policy : "
                 + physicalAction.policy
                 + ", payload : ["
@@ -540,9 +554,9 @@ public class MaudeGenerator extends GeneratorBase {
             "< "
                 + timer.getName()
                 + " : Timer | offset : "
-                + timer.getOffset()
+                + time.format(timer.getOffset())
                 + ", period : "
-                + timer.getPeriod()
+                + time.format(timer.getPeriod())
                 + " >");
         code.pr(builder.toString());
       }
@@ -713,6 +727,7 @@ public class MaudeGenerator extends GeneratorBase {
             case "reachability" -> "ANALYSIS";
             case "ltl" -> "MODELCHECKER";
             case "simulation" -> "SIMULATION";
+            case "schedulability" -> "SCHEDULABILITY";
             default -> throw new IllegalArgumentException("Unknown Maude analysis: " + analysis);
           };
       String module = prefix + "-" + this.main.getName().toUpperCase() + "-" + (++analysisIndex);
@@ -721,16 +736,19 @@ public class MaudeGenerator extends GeneratorBase {
       code.pr("omod " + module + " is");
       code.indent();
       code.pr("including TEST-" + this.main.getName().toUpperCase() + " .");
-      code.pr(
-          "including ANALYZE-"
-              + (simulation ? "SIMULATION" : "TIMEBOUNDED")
-              + "-"
-              + semantics.name()
-              + " .");
+      boolean schedulability = analysis.equalsIgnoreCase("schedulability");
+      if (schedulability && !MaudeSchedulability.GOOD_SCHEDULE.equals(goal)) {
+        code.pr("including TIME-BOUNDED-DYNAMICS-SMALLSTEP .");
+        code.pr("including LF-SEARCH-COMMAND .");
+      } else {
+        code.pr("including ANALYZE-" + (simulation ? "SIMULATION" : "TIMEBOUNDED")
+            + "-" + semantics.name() + " .");
+        if (schedulability) code.pr("including LF-OUTPUT-COUNTEREXAMPLE .");
+      }
       if (timeBound.isPresent()) {
         // Simulation bounds are reserved for the backend's forthcoming support.
         if (simulation) code.pr("op timeBound : -> Time .");
-        code.pr("eq timeBound = " + timeBound.orElseThrow() + " .");
+        code.pr("eq timeBound = " + time.format(Long.parseLong(timeBound.orElseThrow())) + " .");
         if (goal.contains("remainingTime")) {
           code.pr(
               "eq { C:Configuration } in time T:Time |= remainingTime R:TimeInf = "
@@ -741,10 +759,19 @@ public class MaudeGenerator extends GeneratorBase {
       code.pr("endom");
       code.pr("");
 
-      if (analysis.equalsIgnoreCase("reachability")) {
+      if (schedulability) {
+        try {
+          emitVerboseWrappedCommand(
+              MaudeSchedulability.command(module, goal, maudeInstances), analysis, maudeVerbose);
+        } catch (IllegalArgumentException exception) {
+          messageReporter.at(prop).error(exception.getMessage());
+          throw exception;
+        }
+      } else if (analysis.equalsIgnoreCase("reachability")) {
         if (goal.isEmpty())
           throw new RuntimeException("Reachability analysis requires goal to be defined!");
-        String genGoal = MaudePropertyParser.translateReachability(goal, this.maudeInstances);
+        String genGoal =
+            MaudePropertyParser.translateReachability(goal, this.maudeInstances, time::format);
         emitVerboseWrappedCommand(
             "search [1] in "
                 + module
@@ -757,7 +784,7 @@ public class MaudeGenerator extends GeneratorBase {
             maudeVerbose);
       } else if (analysis.equalsIgnoreCase("ltl")) {
         if (goal.isEmpty()) throw new RuntimeException("LTL analysis requires goal to be defined!");
-        String genGoal = MaudePropertyParser.translate(goal, this.maudeInstances);
+        String genGoal = MaudePropertyParser.translate(goal, this.maudeInstances, time::format);
         emitVerboseWrappedCommand(
             "red in " + module + " : modelCheck(initSystem in time 0 , " + genGoal + " ) .",
             analysis,

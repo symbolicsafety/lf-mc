@@ -108,6 +108,13 @@ public class Lfc extends CliBase {
   private Boolean noCompile;
 
   @Option(
+      names = "--maude-normalize-time",
+      description =
+          "Use the largest power-of-ten nanosecond unit that divides all model durations."
+              + " Coarser execution ticks can change verification results.")
+  private boolean maudeNormalizeTime;
+
+  @Option(
       names = "--maude-verbose",
       arity = "0..1",
       fallbackValue = "all",
@@ -189,7 +196,8 @@ public class Lfc extends CliBase {
   private enum MaudeVerbose {
     all,
     ltl,
-    reachability
+    reachability,
+    schedulability
   }
 
   /**
@@ -397,6 +405,7 @@ public class Lfc extends CliBase {
         getJsonObject(),
         lint,
         quiet,
+        maudeNormalizeTime,
         maudeVerbose == null ? null : maudeVerbose.name(),
         maudeVerboseFile == null ? null : toAbsolutePath(maudeVerboseFile),
         getRtiUri(),

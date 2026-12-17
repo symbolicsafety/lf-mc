@@ -146,6 +146,6 @@ public class IntegratedBuilder {
     }
     var json = JsonParser.parseString(jsonString).getAsJsonObject();
     return new GeneratorArguments(
-        false, null, false, json, false, false, null, null, null, List.of());
+        false, null, false, json, false, false, false, null, null, null, List.of());
   }
 }

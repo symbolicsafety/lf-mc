@@ -2,6 +2,7 @@ package org.lflang.analyses.maude;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.LongFunction;
 import org.antlr.v4.runtime.BaseErrorListener;
 import org.antlr.v4.runtime.CharStreams;
 import org.antlr.v4.runtime.CommonTokenStream;
@@ -16,11 +17,21 @@ final class MaudePropertyParser {
   private MaudePropertyParser() {}
 
   static String translate(String property, MaudeInstanceRegistry registry) {
-    return translate(property, new LTLVisitor(registry));
+    return translate(property, registry, Long::toString);
+  }
+
+  static String translate(
+      String property, MaudeInstanceRegistry registry, LongFunction<String> formatTime) {
+    return translate(property, new LTLVisitor(registry, formatTime));
   }
 
   static String translateReachability(String property, MaudeInstanceRegistry registry) {
-    return translate(property, new MaudeReachabilityVisitor(registry));
+    return translateReachability(property, registry, Long::toString);
+  }
+
+  static String translateReachability(
+      String property, MaudeInstanceRegistry registry, LongFunction<String> formatTime) {
+    return translate(property, new MaudeReachabilityVisitor(registry, formatTime));
   }
 
   private static String translate(String property, LTLVisitor visitor) {

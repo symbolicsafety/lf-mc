@@ -1,9 +1,6 @@
 target C
 
-@maude(
-    analysis = "ltl",
-    timeBound = 2000 usec,
-    goal = "<> (count in OneShotTimer == 1)")
+@maude(analysis = "ltl", timeBound = 2000 usec, goal = "<> (count in OneShotTimer == 1)")
 @maude(analysis = "ltl", timeBound = 2, goal = "[] (count in OneShotTimer <= 1)")
 main reactor OneShotTimer {
   state count: int = 0

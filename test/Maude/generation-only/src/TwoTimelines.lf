@@ -1,7 +1,7 @@
 target C
 
+@maudeEnv(minExtime = 2 nsec, maxExtime = 2 nsec, numberProcessors = 2)
 @maude(analysis = "reachability", timeBound = 10 nsec,
-       minExtime = 2 nsec, maxExtime = 2 nsec, numberProcessors = 2,
        goal = "result in TwoTimelines == 2")
 @maude(analysis = "ltl", timeBound = 10 nsec,
        goal = "[] (result in TwoTimelines >= 0)")

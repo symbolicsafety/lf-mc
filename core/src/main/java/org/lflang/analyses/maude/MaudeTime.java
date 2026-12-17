@@ -13,14 +13,14 @@ final class MaudeTime {
     return toNanoseconds(value.getMagnitude(), value.getUnit(), description, allowZero);
   }
 
-  /** Parse an inline annotation duration, allowing unitless zero. */
-  static long parseInline(String value, String name, TimeUnit defaultUnit) {
+  /** Parse a nonnegative inline annotation duration, defaulting to milliseconds. */
+  static long parseInline(String value, String name) {
     String[] parts = value.trim().split("\\s+");
     if (parts.length > 2) {
       throw new IllegalArgumentException(
           name + " must be an integer followed by an optional time unit.");
     }
-    return toNanoseconds(parts[0], parts.length == 2 ? parts[1] : null, name, defaultUnit, true);
+    return toNanoseconds(parts[0], parts.length == 2 ? parts[1] : null, name, TimeUnit.MILLI, true);
   }
 
   /**

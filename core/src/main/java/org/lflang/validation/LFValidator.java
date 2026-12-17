@@ -1156,14 +1156,9 @@ public class LFValidator extends BaseLFValidator {
     }
     // Check the validity of the attribute.
     spec.check(this, attr);
-    if (name.equals("maude") || name.equals("maudeExecTime")) {
+    if (name.equals("maude") || name.equals("maudeEnv") || name.equals("maudeExecTime")) {
       if (target != Target.C) {
         error("@" + name + " is only supported with target C.", Literals.ATTRIBUTE__ATTR_NAME);
-      }
-      if (name.equals("maude")
-          && (!(attr.eContainer() instanceof Reactor reactor) || !reactor.isMain())) {
-        error("@maude is only allowed on the main reactor.", Literals.ATTRIBUTE__ATTR_NAME);
-        return;
       }
       if (name.equals("maudeExecTime")) {
         if (!(attr.eContainer() instanceof Reaction)) {
@@ -1172,6 +1167,14 @@ public class LFValidator extends BaseLFValidator {
         }
         if (AttributeUtils.findAttributesByName(attr.eContainer(), name).size() > 1) {
           error("Duplicate @maudeExecTime annotation.", Literals.ATTRIBUTE__ATTR_NAME);
+        }
+      } else {
+        if (!(attr.eContainer() instanceof Reactor reactor) || !reactor.isMain()) {
+          error("@" + name + " is only allowed on the main reactor.", Literals.ATTRIBUTE__ATTR_NAME);
+          return;
+        }
+        if (name.equals("maudeEnv") && AttributeUtils.findAttributeByName(reactor, name) != attr) {
+          error("Duplicate @maudeEnv annotation.", Literals.ATTRIBUTE__ATTR_NAME);
         }
       }
       try {

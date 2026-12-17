@@ -678,6 +678,7 @@ public abstract class GeneratorBase extends AbstractLFValidator {
       // Generate maude files.
       MaudeGenerator maudeGenerator = new MaudeGenerator(lfContext, maudeprop, maudePAprop);
       maudeGenerator.doGenerate(resource, lfContext);
+      if (messageReporter.getErrorsOccurred()) return;
 
       if (!maudeGenerator.getTargetConfig().get(VerifyProperty.INSTANCE)) {
         messageReporter

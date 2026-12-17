@@ -17,6 +17,7 @@ import java.util.List;
  * @param jsonObject Generator arguments and target properties in JSON format.
  * @param lint For enabling or disabling the linting of generated code.
  * @param quiet Whether to suppress output of the target compiler and other commands.
+ * @param maudeNormalizeTime Whether to use a common power-of-ten nanosecond unit for Maude durations.
  * @param maudeVerbose Selective Maude verbosity instrumentation to inject into generated Maude
  *     analyses.
  * @param maudeVerboseFile Optional file path to receive Maude stderr.
@@ -31,6 +32,7 @@ public record GeneratorArguments(
     JsonObject jsonObject,
     boolean lint,
     boolean quiet,
+    boolean maudeNormalizeTime,
     String maudeVerbose,
     Path maudeVerboseFile,
     URI rti,
@@ -39,6 +41,6 @@ public record GeneratorArguments(
   /** Return a record with none of the arguments set. */
   public static GeneratorArguments none() {
     return new GeneratorArguments(
-        false, null, false, null, false, false, null, null, null, List.of());
+        false, null, false, null, false, false, false, null, null, null, List.of());
   }
 }

@@ -220,16 +220,23 @@ class MaudeRegressionTest {
     Path source = Files.createDirectories(tempDir.resolve("src")).resolve("ModelTiming.lf");
     String[] settings = {
       "@maude(analysis = \"simulation\", rewrites = 1)",
-      "@maude(analysis = \"simulation\", rewrites = 1, numberProcessors = 4)",
       """
-      @maude(analysis = "simulation", rewrites = 1, minExtime = 2 usec, maxExtime = 3 usec)
-      @maude(analysis = "simulation", timeBound = 10 usec, numberProcessors = 2)
-      @maude(analysis = "simulation", rewrites = 1, minExtime = 2000 nsec, maxExtime = 3000 nsec)
+      @maudeEnv(numberProcessors = 4)
+      @maude(analysis = "simulation", rewrites = 1)
+      """,
+      """
+      @maude(analysis = "simulation", rewrites = 1)
+      @maudeEnv(minExtime = 2, maxExtime = 3, numberProcessors = 2)
+      @maude(analysis = "simulation", timeBound = 10 usec)
+      """,
+      """
+      @maudeEnv(minExtime = 0, maxExtime = 0)
+      @maude(analysis = "simulation", timeBound = 0)
       """
     };
-    long[] minimums = {0, 0, 2000};
-    long[] maximums = {0, 0, 3000};
-    int[] processors = {1, 4, 2};
+    long[] minimums = {0, 0, 2_000_000, 0};
+    long[] maximums = {0, 0, 3_000_000, 0};
+    int[] processors = {1, 4, 2, 1};
     for (int i = 0; i < settings.length; i++) {
       Files.writeString(
           source,
@@ -269,13 +276,13 @@ class MaudeRegressionTest {
           state instantaneous: int = 0
           state timed: int = 0
           reaction(startup) {= self->inherited = 1; =}
-          @maudeExecTime(minExtime = 0, maxExtime = 0 nsec)
+          @maudeExecTime(minExtime = 0, maxExtime = 0)
           reaction(startup) {= self->instantaneous = 1; =}
-          @maudeExecTime(minExtime = 500 nsec, maxExtime = 1 usec)
+          @maudeExecTime(minExtime = 500 nsec, maxExtime = 1)
           reaction(startup) {= self->timed = 1; =}
         }
-        @maude(analysis = "simulation", rewrites = 1,
-               minExtime = 2 usec, maxExtime = 3 usec)
+        @maudeEnv(minExtime = 2 usec, maxExtime = 3 usec)
+        @maude(analysis = "simulation", rewrites = 1)
         main reactor ExecutionOverrides {
           left = new Worker()
           right = new Worker()
@@ -289,7 +296,7 @@ class MaudeRegressionTest {
       String prefix = "ExecutionOverrides." + instance + ".m-sv.";
       assertTrue(compact.contains("(" + prefix + "inherited := [1]) })"));
       assertTrue(compact.contains("(" + prefix + "instantaneous := [1]) } exTime 0 0)"));
-      assertTrue(compact.contains("(" + prefix + "timed := [1]) } exTime 500 1000)"));
+      assertTrue(compact.contains("(" + prefix + "timed := [1]) } exTime 500 1000000)"));
     }
     assertEquals(4, generated.lines().filter(line -> line.contains("exTime ")).count());
   }
@@ -377,6 +384,40 @@ class MaudeRegressionTest {
                 + " if ([true]) then (skip) fi })"),
         generated);
     assertFalse(generated.contains("null"), generated);
+  }
+
+  @Test
+  void schedulabilityProducesGoodAndMissedDeadlineTraces() throws Exception {
+    Path maude = requiredEnvironmentFile("MAUDE_BASE", "maude", true);
+    Path lfMain = requiredEnvironmentFile("LF_MAUDE_BASE", "lf-main-concrete.maude", false);
+    Path source = Files.createDirectories(tempDir.resolve("src")).resolve("Schedule.lf");
+    Files.writeString(source, """
+        target C
+        reactor Source {
+          output out: int
+          reaction(startup) -> out {= lf_set(out, 1); =}
+        }
+        reactor Worker {
+          input triggerPort: int
+          reaction(triggerPort) {==} deadline(2 nsec) {==}
+        }
+        @maudeEnv(minExtime = 2 nsec, maxExtime = 3 nsec)
+        @maude(analysis = "schedulability", timeBound = 6 nsec, goal = "find good schedule")
+        @maude(analysis = "schedulability", timeBound = 6 nsec, goal = "any deadline missed")
+        @maude(analysis = "schedulability", timeBound = 6 nsec, goal = "deadlineMissed in b.1")
+        main reactor Schedule {
+          b = new Worker()
+          producer = new Source()
+          producer.out -> b.triggerPort
+        }
+        """);
+    Path model = generateModel(source);
+    Files.writeString(model, "\nquit\n", java.nio.file.StandardOpenOption.APPEND);
+    String output = executeMaude(maude, lfMain, model);
+    assertTrue(output.contains("counterexample"), output);
+    assertEquals(2, output.lines().filter(line -> line.startsWith("result SearchOutput:")).count(), output);
+    assertFalse(output.contains("No Solution"), output);
+    assertTrue(output.contains("duration"), output);
   }
 
   @Test
